@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 340" width="720" height="340">
+  <rect width="720" height="340" fill="#faf7f0" rx="12"/>
+  <text x="360" y="26" text-anchor="middle" font-family="monospace" font-size="11" font-weight="600" fill="#8b7355">similarity is learned, not stored in the id</text>
+  <text x="360" y="44" text-anchor="middle" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">training task: cat and dog are both followed by "eats" and "runs"; car is followed by "drives"</text>
+  <text x="360" y="60" text-anchor="middle" font-family="monospace" font-size="8" font-weight="400" fill="#8b7355">each bar is one of the four numbers in that token's row &#8212; right of the line is positive</text>
+  <line x1="360" y1="72" x2="360" y2="306" stroke="#e0d5c0" stroke-width="1.5"/>
+  <text x="174" y="82" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">before training</text>
+  <text x="174" y="98" text-anchor="middle" font-family="monospace" font-size="9" font-weight="600" fill="#8b7355">random rows, no structure</text>
+  <text x="48" y="138.0" text-anchor="end" font-family="monospace" font-size="10.5" font-weight="700" fill="#2c2416">cat</text>
+  <rect x="83.0" y="127" width="14.834643929497915" height="14" rx="2" fill="#1e6091" opacity="0.9"/>
+  <line x1="83.0" y1="125" x2="83.0" y2="143" stroke="#c9bfa8" stroke-width="0.8"/>
+  <rect x="113.0" y="127" width="22.0" height="14" rx="2" fill="#a94442" opacity="0.9"/>
+  <line x1="135.0" y1="125" x2="135.0" y2="143" stroke="#c9bfa8" stroke-width="0.8"/>
+  <rect x="176.29260181912622" y="127" width="10.707398180873795" height="14" rx="2" fill="#a94442" opacity="0.9"/>
+  <line x1="187.0" y1="125" x2="187.0" y2="143" stroke="#c9bfa8" stroke-width="0.8"/>
+  <rect x="239.0" y="127" width="5.836464467469755" height="14" rx="2" fill="#1e6091" opacity="0.9"/>
+  <line x1="239.0" y1="125" x2="239.0" y2="143" stroke="#c9bfa8" stroke-width="0.8"/>
+  <text x="276" y="138.0" text-anchor="start" font-family="monospace" font-size="7.5" font-weight="400" fill="#8b7355">+0.02  -0.03  -0.01  +0.01</text>
+  <text x="48" y="184.0" text-anchor="end" font-family="monospace" font-size="10.5" font-weight="700" fill="#2c2416">dog</text>
+  <rect x="66.98967046893361" y="173" width="16.010329531066397" height="14" rx="2" fill="#a94442" opacity="0.9"/>
+  <line x1="83.0" y1="171" x2="83.0" y2="189" stroke="#c9bfa8" stroke-width="0.8"/>
+  <rect x="133.86390850899735" y="173" width="1.1360914910026394" height="14" rx="2" fill="#a94442" opacity="0.9"/>
+  <line x1="135.0" y1="171" x2="135.0" y2="189" stroke="#c9bfa8" stroke-width="0.8"/>
+  <rect x="187.0" y="173" width="2.822844427229839" height="14" rx="2" fill="#1e6091" opacity="0.9"/>
+  <line x1="187.0" y1="171" x2="187.0" y2="189" stroke="#c9bfa8" stroke-width="0.8"/>
+  <rect x="225.90786954598983" y="173" width="13.09213045401018" height="14" rx="2" fill="#a94442" opacity="0.9"/>
+  <line x1="239.0" y1="171" x2="239.0" y2="189" stroke="#c9bfa8" stroke-width="0.8"/>
+  <text x="276" y="184.0" text-anchor="start" font-family="monospace" font-size="7.5" font-weight="400" fill="#8b7355">-0.02  -0.00  +0.00  -0.02</text>
+  <text x="48" y="230.0" text-anchor="end" font-family="monospace" font-size="10.5" font-weight="700" fill="#2c2416">car</text>
+  <rect x="62.37901079705923" y="219" width="20.62098920294077" height="14" rx="2" fill="#a94442" opacity="0.9"/>
+  <line x1="83.0" y1="217" x2="83.0" y2="235" stroke="#c9bfa8" stroke-width="0.8"/>
+  <rect x="135.0" y="219" width="3.0542726490711094" height="14" rx="2" fill="#1e6091" opacity="0.9"/>
+  <line x1="135.0" y1="217" x2="135.0" y2="235" stroke="#c9bfa8" stroke-width="0.8"/>
+  <rect x="187.0" y="219" width="15.646452858037811" height="14" rx="2" fill="#1e6091" opacity="0.9"/>
+  <line x1="187.0" y1="217" x2="187.0" y2="235" stroke="#c9bfa8" stroke-width="0.8"/>
+  <rect x="228.80823498225263" y="219" width="10.191765017747372" height="14" rx="2" fill="#a94442" opacity="0.9"/>
+  <line x1="239.0" y1="217" x2="239.0" y2="235" stroke="#c9bfa8" stroke-width="0.8"/>
+  <text x="276" y="230.0" text-anchor="start" font-family="monospace" font-size="7.5" font-weight="400" fill="#8b7355">-0.03  +0.00  +0.02  -0.01</text>
+  <text x="48" y="280" text-anchor="end" font-family="monospace" font-size="9" font-weight="600" fill="#8b7355">cos(cat, dog)</text>
+  <text x="58" y="280" text-anchor="start" font-family="monospace" font-size="10.5" font-weight="400" fill="#2c2416">-0.5228</text>
+  <text x="48" y="298" text-anchor="end" font-family="monospace" font-size="9" font-weight="600" fill="#8b7355">cos(cat, car)</text>
+  <text x="58" y="298" text-anchor="start" font-family="monospace" font-size="10.5" font-weight="700" fill="#2e7d32">-0.7343</text>
+  <text x="536" y="82" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">after 400 steps</text>
+  <text x="536" y="98" text-anchor="middle" font-family="monospace" font-size="9" font-weight="600" fill="#2e7d32">cat and dog have converged</text>
+  <text x="410" y="138.0" text-anchor="end" font-family="monospace" font-size="10.5" font-weight="700" fill="#2c2416">cat</text>
+  <rect x="445.0" y="127" width="19.427447821855292" height="14" rx="2" fill="#1e6091" opacity="0.9"/>
+  <line x1="445.0" y1="125" x2="445.0" y2="143" stroke="#c9bfa8" stroke-width="0.8"/>
+  <rect x="478.71686802444003" y="127" width="18.28313197555998" height="14" rx="2" fill="#a94442" opacity="0.9"/>
+  <line x1="497.0" y1="125" x2="497.0" y2="143" stroke="#c9bfa8" stroke-width="0.8"/>
+  <rect x="549.0" y="127" width="15.618224925266974" height="14" rx="2" fill="#1e6091" opacity="0.9"/>
+  <line x1="549.0" y1="125" x2="549.0" y2="143" stroke="#c9bfa8" stroke-width="0.8"/>
+  <rect x="583.7407954453154" y="127" width="17.25920455468468" height="14" rx="2" fill="#a94442" opacity="0.9"/>
+  <line x1="601.0" y1="125" x2="601.0" y2="143" stroke="#c9bfa8" stroke-width="0.8"/>
+  <text x="638" y="138.0" text-anchor="start" font-family="monospace" font-size="7.5" font-weight="400" fill="#8b7355">+1.26  -1.18  +1.01  -1.12</text>
+  <text x="410" y="184.0" text-anchor="end" font-family="monospace" font-size="10.5" font-weight="700" fill="#2c2416">dog</text>
+  <rect x="445.0" y="173" width="19.277824614009326" height="14" rx="2" fill="#1e6091" opacity="0.9"/>
+  <line x1="445.0" y1="171" x2="445.0" y2="189" stroke="#c9bfa8" stroke-width="0.8"/>
+  <rect x="479.21076221929644" y="173" width="17.789237780703566" height="14" rx="2" fill="#a94442" opacity="0.9"/>
+  <line x1="497.0" y1="171" x2="497.0" y2="189" stroke="#c9bfa8" stroke-width="0.8"/>
+  <rect x="549.0" y="173" width="15.89191782104984" height="14" rx="2" fill="#1e6091" opacity="0.9"/>
+  <line x1="549.0" y1="171" x2="549.0" y2="189" stroke="#c9bfa8" stroke-width="0.8"/>
+  <rect x="583.3695771950848" y="173" width="17.630422804915177" height="14" rx="2" fill="#a94442" opacity="0.9"/>
+  <line x1="601.0" y1="171" x2="601.0" y2="189" stroke="#c9bfa8" stroke-width="0.8"/>
+  <text x="638" y="184.0" text-anchor="start" font-family="monospace" font-size="7.5" font-weight="400" fill="#8b7355">+1.25  -1.15  +1.03  -1.14</text>
+  <text x="410" y="230.0" text-anchor="end" font-family="monospace" font-size="10.5" font-weight="700" fill="#2c2416">car</text>
+  <rect x="425.72552919043727" y="219" width="19.274470809562704" height="14" rx="2" fill="#a94442" opacity="0.9"/>
+  <line x1="445.0" y1="217" x2="445.0" y2="235" stroke="#c9bfa8" stroke-width="0.8"/>
+  <rect x="497.0" y="219" width="18.347448496835007" height="14" rx="2" fill="#1e6091" opacity="0.9"/>
+  <line x1="497.0" y1="217" x2="497.0" y2="235" stroke="#c9bfa8" stroke-width="0.8"/>
+  <rect x="549.0" y="219" width="22.0" height="14" rx="2" fill="#1e6091" opacity="0.9"/>
+  <line x1="549.0" y1="217" x2="549.0" y2="235" stroke="#c9bfa8" stroke-width="0.8"/>
+  <rect x="601.0" y="219" width="18.572556407140596" height="14" rx="2" fill="#1e6091" opacity="0.9"/>
+  <line x1="601.0" y1="217" x2="601.0" y2="235" stroke="#c9bfa8" stroke-width="0.8"/>
+  <text x="638" y="230.0" text-anchor="start" font-family="monospace" font-size="7.5" font-weight="400" fill="#8b7355">-1.25  +1.19  +1.42  +1.20</text>
+  <text x="410" y="280" text-anchor="end" font-family="monospace" font-size="9" font-weight="600" fill="#8b7355">cos(cat, dog)</text>
+  <text x="420" y="280" text-anchor="start" font-family="monospace" font-size="10.5" font-weight="700" fill="#2e7d32">+0.9998</text>
+  <text x="410" y="298" text-anchor="end" font-family="monospace" font-size="9" font-weight="600" fill="#8b7355">cos(cat, car)</text>
+  <text x="420" y="298" text-anchor="start" font-family="monospace" font-size="10.5" font-weight="400" fill="#2c2416">-0.4948</text>
+  <text x="360" y="326" text-anchor="middle" font-family="monospace" font-size="9" font-weight="700" fill="#2e7d32">nobody wrote down that a cat is like a dog &#8212; the rows moved there on their own</text>
+</svg>
