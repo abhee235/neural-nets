@@ -127,7 +127,7 @@ So an embedding layer is simply **a learned lookup table**.
 One-hot gives us a useful way to see why the lookup works. Suppose token 4 becomes a one-hot vector. If we multiply it by the table — `oneHot(4) @ W` — every row except row 4 is multiplied by zero. Only row 4 survives.
 
 <div align="center">
-  <img src="../assets/ch-18/onehot-is-lookup.svg" alt="A diagram showing a one-hot column multiplied by a six-row, four-column table W. The one-hot holds a 1 in position two, drawn as an amber box, and zeros elsewhere drawn as faint grey boxes. Beside each zero the matching row of W is faint grey, annotated times zero, all zero, discarded. Beside the 1, row two of W is drawn in bold red holding minus 0.20, minus 0.10, 0.00 and 0.10, annotated times one, survives. Below, an equals sign leads to an amber result row holding exactly those same four numbers, labelled which is exactly W row two. A footer reads: so the multiply can be skipped entirely, copy row two and be done." />
+  <img src="../assets/ch-18/onehot-is-lookup.svg" alt="A diagram showing a one-hot column multiplied by a six-row, four-column table W. The one-hot holds a 1 in position four, drawn as an amber box, and zeros elsewhere drawn as faint grey boxes. Beside each zero the matching row of W is faint grey, annotated times zero, all zero, discarded. Beside the 1, row four of W is drawn in bold red holding minus 0.10, 0.00, 0.10 and 0.20, annotated times one, survives. Below, an equals sign leads to an amber result row holding exactly those same four numbers, labelled which is exactly W row four. A footer reads: so the multiply can be skipped entirely, copy row four and be done." />
 </div>
 
 *Figure 1: every row but one is multiplied by zero, so the product is just that one row.*

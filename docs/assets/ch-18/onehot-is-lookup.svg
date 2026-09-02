@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 380" width="720" height="380">
-  <rect width="720" height="380" fill="#faf7f0" rx="12"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 404" width="720" height="404">
+  <rect width="720" height="404" fill="#faf7f0" rx="12"/>
   <text x="360" y="26" text-anchor="middle" font-family="monospace" font-size="11" font-weight="600" fill="#8b7355">a one-hot row times the table IS one row of the table</text>
   <text x="360" y="44" text-anchor="middle" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">every row but one is multiplied by zero, so every one of those products is thrown away</text>
-  <text x="96" y="90" text-anchor="middle" font-family="monospace" font-size="9" font-weight="600" fill="#8b7355">onehot(2)</text>
+  <text x="96" y="90" text-anchor="middle" font-family="monospace" font-size="9" font-weight="600" fill="#8b7355">onehot(4)</text>
   <text x="333.5" y="90" text-anchor="middle" font-family="monospace" font-size="9" font-weight="600" fill="#8b7355">W   the embedding table</text>
   <rect x="70" y="104" width="34" height="28" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
   <text x="87.0" y="122.0" text-anchor="middle" font-family="monospace" font-size="12" font-weight="400" fill="#a49780">0</text>
@@ -28,18 +28,18 @@
   <rect x="397" y="137" width="56" height="28" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.1"/>
   <text x="425.0" y="155.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">-0.30</text>
   <text x="472" y="155.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#b3a68d">&#215; 0  &#8594;  all zero, discarded</text>
-  <rect x="70" y="170" width="34" height="28" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.8"/>
-  <text x="87.0" y="188.0" text-anchor="middle" font-family="monospace" font-size="12" font-weight="700" fill="#2c2416">1</text>
-  <text x="120" y="188.0" text-anchor="start" font-family="monospace" font-size="11" font-weight="400" fill="#8b7355">&#215;</text>
-  <rect x="214" y="170" width="56" height="28" rx="4" fill="#f3e6e4" stroke="#a94442" stroke-width="1.8"/>
-  <text x="242.0" y="188.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">-0.20</text>
-  <rect x="275" y="170" width="56" height="28" rx="4" fill="#f3e6e4" stroke="#a94442" stroke-width="1.8"/>
-  <text x="303.0" y="188.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">-0.10</text>
-  <rect x="336" y="170" width="56" height="28" rx="4" fill="#f3e6e4" stroke="#a94442" stroke-width="1.8"/>
-  <text x="364.0" y="188.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">0.00</text>
-  <rect x="397" y="170" width="56" height="28" rx="4" fill="#f3e6e4" stroke="#a94442" stroke-width="1.8"/>
-  <text x="425.0" y="188.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">0.10</text>
-  <text x="472" y="188.0" text-anchor="start" font-family="monospace" font-size="9" font-weight="700" fill="#a94442">&#215; 1  &#8594;  survives</text>
+  <rect x="70" y="170" width="34" height="28" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="87.0" y="188.0" text-anchor="middle" font-family="monospace" font-size="12" font-weight="400" fill="#a49780">0</text>
+  <text x="120" y="188.0" text-anchor="start" font-family="monospace" font-size="11" font-weight="400" fill="#c9bfa8">&#215;</text>
+  <rect x="214" y="170" width="56" height="28" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.1"/>
+  <text x="242.0" y="188.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">-0.20</text>
+  <rect x="275" y="170" width="56" height="28" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.1"/>
+  <text x="303.0" y="188.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">-0.10</text>
+  <rect x="336" y="170" width="56" height="28" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.1"/>
+  <text x="364.0" y="188.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="397" y="170" width="56" height="28" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.1"/>
+  <text x="425.0" y="188.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.10</text>
+  <text x="472" y="188.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#b3a68d">&#215; 0  &#8594;  all zero, discarded</text>
   <rect x="70" y="203" width="34" height="28" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
   <text x="87.0" y="221.0" text-anchor="middle" font-family="monospace" font-size="12" font-weight="400" fill="#a49780">0</text>
   <text x="120" y="221.0" text-anchor="start" font-family="monospace" font-size="11" font-weight="400" fill="#c9bfa8">&#215;</text>
@@ -52,18 +52,18 @@
   <rect x="397" y="203" width="56" height="28" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.1"/>
   <text x="425.0" y="221.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">-0.20</text>
   <text x="472" y="221.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#b3a68d">&#215; 0  &#8594;  all zero, discarded</text>
-  <rect x="70" y="236" width="34" height="28" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
-  <text x="87.0" y="254.0" text-anchor="middle" font-family="monospace" font-size="12" font-weight="400" fill="#a49780">0</text>
-  <text x="120" y="254.0" text-anchor="start" font-family="monospace" font-size="11" font-weight="400" fill="#c9bfa8">&#215;</text>
-  <rect x="214" y="236" width="56" height="28" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.1"/>
-  <text x="242.0" y="254.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">-0.10</text>
-  <rect x="275" y="236" width="56" height="28" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.1"/>
-  <text x="303.0" y="254.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
-  <rect x="336" y="236" width="56" height="28" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.1"/>
-  <text x="364.0" y="254.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.10</text>
-  <rect x="397" y="236" width="56" height="28" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.1"/>
-  <text x="425.0" y="254.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.20</text>
-  <text x="472" y="254.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#b3a68d">&#215; 0  &#8594;  all zero, discarded</text>
+  <rect x="70" y="236" width="34" height="28" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.8"/>
+  <text x="87.0" y="254.0" text-anchor="middle" font-family="monospace" font-size="12" font-weight="700" fill="#2c2416">1</text>
+  <text x="120" y="254.0" text-anchor="start" font-family="monospace" font-size="11" font-weight="400" fill="#8b7355">&#215;</text>
+  <rect x="214" y="236" width="56" height="28" rx="4" fill="#f3e6e4" stroke="#a94442" stroke-width="1.8"/>
+  <text x="242.0" y="254.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">-0.10</text>
+  <rect x="275" y="236" width="56" height="28" rx="4" fill="#f3e6e4" stroke="#a94442" stroke-width="1.8"/>
+  <text x="303.0" y="254.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">0.00</text>
+  <rect x="336" y="236" width="56" height="28" rx="4" fill="#f3e6e4" stroke="#a94442" stroke-width="1.8"/>
+  <text x="364.0" y="254.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">0.10</text>
+  <rect x="397" y="236" width="56" height="28" rx="4" fill="#f3e6e4" stroke="#a94442" stroke-width="1.8"/>
+  <text x="425.0" y="254.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">0.20</text>
+  <text x="472" y="254.0" text-anchor="start" font-family="monospace" font-size="9" font-weight="700" fill="#a94442">&#215; 1  &#8594;  survives</text>
   <rect x="70" y="269" width="34" height="28" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
   <text x="87.0" y="287.0" text-anchor="middle" font-family="monospace" font-size="12" font-weight="400" fill="#a49780">0</text>
   <text x="120" y="287.0" text-anchor="start" font-family="monospace" font-size="11" font-weight="400" fill="#c9bfa8">&#215;</text>
@@ -78,13 +78,13 @@
   <text x="472" y="287.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#b3a68d">&#215; 0  &#8594;  all zero, discarded</text>
   <text x="190" y="346.0" text-anchor="middle" font-family="monospace" font-size="14" font-weight="700" fill="#2c2416">=</text>
   <rect x="214" y="328" width="56" height="28" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.6"/>
-  <text x="242.0" y="346.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">-0.20</text>
+  <text x="242.0" y="346.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">-0.10</text>
   <rect x="275" y="328" width="56" height="28" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.6"/>
-  <text x="303.0" y="346.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">-0.10</text>
+  <text x="303.0" y="346.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">0.00</text>
   <rect x="336" y="328" width="56" height="28" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.6"/>
-  <text x="364.0" y="346.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">0.00</text>
+  <text x="364.0" y="346.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">0.10</text>
   <rect x="397" y="328" width="56" height="28" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.6"/>
-  <text x="425.0" y="346.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">0.10</text>
-  <text x="472" y="346.0" text-anchor="start" font-family="monospace" font-size="9" font-weight="700" fill="#b45309">which is exactly W[2]</text>
-  <text x="360" y="352" text-anchor="middle" font-family="monospace" font-size="9.5" font-weight="700" fill="#2e7d32">so the multiply can be skipped entirely: copy row 2 and be done</text>
+  <text x="425.0" y="346.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">0.20</text>
+  <text x="472" y="346.0" text-anchor="start" font-family="monospace" font-size="9" font-weight="700" fill="#b45309">which is exactly W[4]</text>
+  <text x="360" y="386" text-anchor="middle" font-family="monospace" font-size="9.5" font-weight="700" fill="#2e7d32">so the multiply can be skipped entirely: copy row 4 and be done</text>
 </svg>

@@ -19,9 +19,9 @@
  * vocabSize numbers, all zero but one. Push that through a weight matrix W of
  * shape [vocabSize, dModel] and watch what survives:
  *
- *     onehot(2) @ W       every row but row 2 is multiplied by 0
- *                          ->  -0.20  -0.10   0.00   0.10
- *          W[2]            ->  -0.20  -0.10   0.00   0.10      identical
+ *     onehot(4) @ W       every row but row 4 is multiplied by 0
+ *                          ->  -0.10   0.00   0.10   0.20
+ *          W[4]            ->  -0.10   0.00   0.10   0.20      identical
  *
  * So the multiply computes nothing. At [23, 4] it burns 92 multiplications to
  * fetch 4 numbers; at GPT-2's [50257, 768] it would burn 38,597,376 to fetch

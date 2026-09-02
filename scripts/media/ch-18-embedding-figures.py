@@ -41,7 +41,7 @@ GRN = "#2e7d32"
 V_SMALL, D_SMALL = 6, 4
 W = [[round(((v * D_SMALL + d) % 7 - 3) / 10.0, 2) for d in range(D_SMALL)]
      for v in range(V_SMALL)]
-PICK = 2                                    # the row the one-hot selects
+PICK = 4                                    # the row the one-hot selects; the chapter walks through token 4
 
 # Computed, not asserted: the one-hot product really is row PICK.
 onehot = [1 if v == PICK else 0 for v in range(V_SMALL)]
@@ -78,8 +78,8 @@ def write(name, body, note):
 # ══════════════ FIGURE 1 — onehot-is-lookup.svg ══════════════
 CW, CH, GAP = 56, 28, 5
 OX, OY = 214, 104                            # top-left of the W grid
-g = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 380" width="720" height="380">',
-     '  <rect width="720" height="380" fill="%s" rx="12"/>' % BG,
+g = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 404" width="720" height="404">',
+     '  <rect width="720" height="404" fill="%s" rx="12"/>' % BG,
      mono(360, 26, "a one-hot row times the table IS one row of the table", 11, MUTE, "middle", "600"),
      mono(360, 44, "every row but one is multiplied by zero, so every one of those products is thrown away",
           8.5, MUTE, "middle")]
@@ -118,7 +118,7 @@ for d in range(D_SMALL):
 g.append(mono(OX + D_SMALL * (CW + GAP) + 14, RY + CH / 2.0 + 4,
               "which is exactly W[%d]" % PICK, 9, AMBER_S, "start", "700"))
 
-g.append(mono(360, 352, "so the multiply can be skipped entirely: copy row %d and be done" % PICK,
+g.append(mono(360, 386, "so the multiply can be skipped entirely: copy row %d and be done" % PICK,
               9.5, GRN, "middle", "700"))
 g.append("</svg>")
 write("onehot-is-lookup.svg", NL.join(g) + NL,
