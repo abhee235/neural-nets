@@ -107,8 +107,9 @@ write("batch-shapes.svg", NL.join(g) + NL, "[2, 4] ids -> [2, 4, 4] vectors")
 
 # ══════════════════ FIGURE — similarity-emerges.svg ══════════════════
 # A real training run, seeded, so the figure is reproducible.
-WORDS = ["cat", "dog", "car", "eats", "runs", "drives"]
+WORDS = ["cat", "dog", "car", "sat", "ran", "drove"]
 V, D = len(WORDS), 4
+# "The cat sat" / "The cat ran" / "The dog sat" / "The dog ran" / "The car drove".
 # cat and dog are followed by the SAME two words; car is not.
 PAIRS = [(0, 3), (0, 4), (1, 3), (1, 4), (2, 5)]
 rng = random.Random(0)
@@ -132,10 +133,28 @@ def snapshot():
 
 BEFORE = snapshot()
 
+
+def forward_detail(src):
+    """logits, probabilities and loss for one pair, at the current parameters."""
+    h = W[src]
+    logits = [sum(U[k][d] * h[d] for d in range(D)) + bias[k] for k in range(V)]
+    top = max(logits)
+    exps = [math.exp(z - top) for z in logits]
+    total = sum(exps)
+    return logits, [e / total for e in exps]
+
+
+STEP0_SRC, STEP0_TGT = PAIRS[0]                      # cat -> sat
+S0_LOGITS, S0_PROBS = forward_detail(STEP0_SRC)
+S0_LOSS = -math.log(S0_PROBS[STEP0_TGT])
+S0_ROW = W[STEP0_SRC][:]
+
 # plain Adam, written out so the script depends on nothing
 mW = [[0.0] * D for _ in range(V)]; vW = [[0.0] * D for _ in range(V)]
 mU = [[0.0] * D for _ in range(V)]; vU = [[0.0] * D for _ in range(V)]
 mb = [0.0] * V; vb = [0.0] * V
+S0_GRAD = None
+S1_ROW = None
 LR, B1, B2, EPS, STEPS = 0.05, 0.9, 0.999, 1e-8, 400
 
 for step in range(1, STEPS + 1):
@@ -164,6 +183,8 @@ for step in range(1, STEPS + 1):
         vhat = v[i][d] / (1 - B2 ** step)
         param[i][d] -= LR * mhat / (math.sqrt(vhat) + EPS)
 
+    if step == 1:
+        S0_GRAD = gW[STEP0_SRC][:]                   # the gradient that reached "cat"
     for i in range(V):
         for d in range(D):
             adam(W, gW, mW, vW, i, d)
@@ -171,6 +192,9 @@ for step in range(1, STEPS + 1):
         mb[i] = B1 * mb[i] + (1 - B1) * gb[i]
         vb[i] = B2 * vb[i] + (1 - B2) * gb[i] ** 2
         bias[i] -= LR * (mb[i] / (1 - B1 ** step)) / (math.sqrt(vb[i] / (1 - B2 ** step)) + EPS)
+
+    if step == 1:
+        S1_ROW = W[STEP0_SRC][:]                     # the row after one update
 
 AFTER = snapshot()
 
@@ -211,7 +235,7 @@ H = 340
 g = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 %d" width="720" height="%d">' % (H, H),
      '  <rect width="720" height="%d" fill="%s" rx="12"/>' % (H, BG),
      mono(360, 26, "similarity is learned, not stored in the id", 11, MUTE, "middle", "600"),
-     mono(360, 44, "training task: cat and dog are both followed by \"eats\" and \"runs\"; car is followed by \"drives\"",
+     mono(360, 44, "training task: cat and dog are both followed by \"sat\" and \"ran\"; car is followed by \"drove\"",
           8.5, MUTE, "middle"),
      mono(360, 60, "each bar is one of the four numbers in that token's row &#8212; right of the line is positive",
           8, MUTE, "middle"),
@@ -225,3 +249,91 @@ g.append("</svg>")
 write("similarity-emerges.svg", NL.join(g) + NL,
       "cos(cat,dog) %+.4f -> %+.4f   cos(cat,car) %+.4f -> %+.4f"
       % (BEFORE["cd"], AFTER["cd"], BEFORE["cc"], AFTER["cc"]))
+
+# ══════════════════ FIGURE — where-the-loss-comes-from.svg ══════════════════
+# The very first training step, before anything has been learned. Every number
+# here is the seeded run above at step 0.
+CX = 360
+g = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 662" width="720" height="662">',
+     '  <rect width="720" height="662" fill="%s" rx="12"/>' % BG,
+     '  <defs><marker id="d" markerWidth="9" markerHeight="9" refX="4" refY="8" orient="auto">'
+     '<path d="M0,0 L8,0 L4,8 Z" fill="%s"/></marker>'
+     '<marker id="u" markerWidth="9" markerHeight="9" refX="4" refY="0" orient="auto">'
+     '<path d="M0,8 L8,8 L4,0 Z" fill="%s"/></marker></defs>' % (BLUE_S, RED_S),
+     mono(CX, 26, "where the loss comes from when nothing has been learned yet",
+          11, MUTE, "middle", "600"),
+     mono(CX, 44, "the training text supplies its own target &#8212; nobody labelled what a cat is",
+          8.5, MUTE, "middle")]
+
+
+def down(y1, y2, x=CX):
+    return ('  <line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-width="1.6" '
+            'marker-end="url(#d)"/>' % (x, y1, x, y2, BLUE_S))
+
+
+# the sentence, and the free label it hands over
+g += cell(CX - 92, 62, 184, 28, '"The cat sat"', "#fff", GREY_S, 12, "700", "1.4")
+g.append(down(90, 112))
+g += cell(CX - 168, 114, 150, 26, 'input:  "cat"', AMBER_F, AMBER_S, 10.5, "700", "1.4")
+g += cell(CX + 18, 114, 150, 26, 'target: "sat"', "#e8f0e4", GRN, 10.5, "700", "1.4")
+g.append(mono(CX - 178, 131, "the word before", 8, MUTE, "end"))
+g.append(mono(CX + 178, 131, "the word that actually followed", 8, MUTE))
+
+g.append(down(140, 164, CX - 93))
+g.append(mono(CX - 86, 156, "lookup row %d" % STEP0_SRC, 8, MUTE))
+ROWY = 166
+for d in range(D):
+    g += cell(CX - 168 + d * 78, ROWY, 72, 26, "%+.4f" % S0_ROW[d], RED_F, RED_S, 10, "700", "1.4")
+g.append(mono(CX, ROWY + 42, "random numbers &#8212; this row has learned nothing at all yet",
+              8.5, RED_S, "middle", "700"))
+
+g.append(down(ROWY + 50, 232))
+g += cell(CX - 92, 234, 184, 26, "rest of the network", BLUE_F, BLUE_S, 10.5, "700", "1.4")
+g.append(down(260, 286))
+
+# the model's guess
+BY, BH, BW = 300, 62, 62
+g.append(mono(CX, BY - 8, "what the model thinks comes next", 9, MUTE, "middle", "600"))
+for k in range(V):
+    x = CX - 3 * (BW + 6) + k * (BW + 6) + 3
+    h = S0_PROBS[k] / 0.35 * BH
+    hot = k == STEP0_TGT
+    g.append('  <rect x="%s" y="%s" width="%s" height="%s" rx="3" fill="%s" stroke="%s" '
+             'stroke-width="%s"/>' % (x, BY + 12 + (BH - h), BW, h,
+                                      "#e8f0e4" if hot else BLUE_F, GRN if hot else BLUE_S,
+                                      "2" if hot else "1.2"))
+    g.append(mono(x + BW / 2.0, BY + 12 + BH + 13, esc(WORDS[k]), 9,
+                  GRN if hot else MUTE, "middle", "700" if hot else "400"))
+    g.append(mono(x + BW / 2.0, BY + 12 + BH + 25, "%.3f" % S0_PROBS[k], 8.5,
+                  GRN if hot else MUTE, "middle", "700" if hot else "400"))
+g.append(mono(CX, BY + 12 + BH + 42,
+              "every word gets about 1/6 = 0.167 &#8212; the model has no idea, and that is fine",
+              8.5, MUTE, "middle"))
+
+g.append(down(BY + 12 + BH + 50, BY + 12 + BH + 74))
+LY = BY + 12 + BH + 76
+g += cell(CX - 150, LY, 300, 30, "loss  =  -ln(%.3f)  =  %.4f" % (S0_PROBS[STEP0_TGT], S0_LOSS),
+          AMBER_F, AMBER_S, 12, "700", "1.6")
+g.append(mono(CX, LY + 46, "ln(6) = %.4f, so this is exactly the loss of a model that knows nothing"
+              % math.log(V), 8.5, MUTE, "middle"))
+
+# backward
+g.append('  <line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-width="1.6" '
+         'stroke-dasharray="4 3" marker-end="url(#u)"/>' % (CX + 250, LY + 6, CX + 250, ROWY + 30, RED_S))
+g.append(mono(CX + 258, (LY + ROWY) / 2.0 + 16, "backward()", 8.5, RED_S, "start", "700"))
+GY = LY + 62
+g.append(mono(CX, GY + 14, "the gradient that reaches row %d" % STEP0_SRC, 9, MUTE, "middle", "600"))
+for d in range(D):
+    g += cell(CX - 168 + d * 78, GY + 22, 72, 26, "%+.4f" % S0_GRAD[d], "#fff", RED_S, 10, "700", "1.4")
+g.append(mono(CX, GY + 66, "the row after one optimizer step", 9, MUTE, "middle", "600"))
+for d in range(D):
+    g += cell(CX - 168 + d * 78, GY + 74, 72, 26, "%+.4f" % S1_ROW[d], "#e8f0e4", GRN, 10, "700", "1.4")
+
+g.append(mono(CX, 646, "nothing compared cat with dog. the only question asked was: "
+              "did the model predict the next word?", 9, GRN, "middle", "700"))
+g.append("</svg>")
+write("where-the-loss-comes-from.svg", NL.join(g) + NL,
+      "step 0: p(sat)=%.3f, loss=%.4f, ln(6)=%.4f" % (S0_PROBS[STEP0_TGT], S0_LOSS, math.log(V)))
+print("  row before %s" % ["%+.4f" % x for x in S0_ROW])
+print("  gradient   %s" % ["%+.4f" % x for x in S0_GRAD])
+print("  row after  %s" % ["%+.4f" % x for x in S1_ROW])

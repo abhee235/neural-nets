@@ -230,6 +230,30 @@ For our small model, we can simply choose `dModel = 4`. Later, larger models mig
 
 At the beginning, the table contains small random numbers — for example `W[16] = [0.03, -0.01, 0.02, 0.01]`. Those numbers do not have useful meaning yet. The embedding table is a set of trainable parameters, just like the weights in Chapter 13's `Linear` layer.
 
+This is worth being precise about, because "a token ID maps to a learned vector" is a little sloppy at the very beginning — there are no learned vectors when training starts. More accurately:
+
+> **A token ID selects a row of the embedding table. That row starts with random values, and training gradually turns it into a learned representation.**
+
+So the timeline is:
+
+```text
+Before training:      During training:      After lots of training:
+
+token ID              token ID              token ID
+   ↓                     ↓                     ↓
+randomly              current row           learned
+initialized row          ↓                  embedding
+                      model
+                         ↓
+                      loss
+                         ↓
+                      gradient
+                         ↓
+                      update row
+```
+
+That is exactly the same pattern as the `Linear` layer. Its weights don't start out learned either — you create a random `W` and `b`, and training turns them into learned parameters. Embedding weights are no different. The table exists from the moment the constructor runs; it is not *built* by learning, it is *changed* by learning.
+
 During a training step, the gradient eventually reaches the embedding row that was used, and then the optimizer updates that row:
 
 ```text
@@ -241,6 +265,68 @@ So the embedding is learned through the same training loop we already built:
 ```text
 forward  →  loss  →  backward  →  gradients  →  optimizer
 ```
+
+---
+
+# But learned by what?
+
+Not by comparing tokens. Nothing in training ever asks whether the embedding of `cat` is similar to the embedding of `dog`. The embedding is trained because it participates in the **whole prediction task**:
+
+```text
+token ID  →  embedding vector  →  network  →  prediction  →  loss
+                                                              ↓
+     updated embedding  ←  optimizer  ←  gradient  ←  backward()
+```
+
+Suppose the training data contains `"The cat sat"`. We want the model to predict the next token, so the tokenizer converts the text into IDs, the embedding looks them up, and those vectors go through the rest of the network. Eventually the model produces probabilities for the next token:
+
+```text
+sat   0.20
+ran   0.10
+flew  0.05
+...
+```
+
+But the training text tells us what actually came next. The real sentence was `"The cat sat"`, so the correct next token is `sat` — and *now* we can calculate the loss, which for this example is `-log(0.20)`.
+
+The loss never asks "is the embedding of cat similar to the embedding of dog?" It asks: **did the entire model make a good prediction?**
+
+<div align="center">
+  <img src="../assets/ch-18/where-the-loss-comes-from.svg" alt="A vertical flow diagram of the very first training step, before anything has been learned. At the top is the sentence The cat sat, which splits into an amber box holding input cat, labelled the word before, and a green box holding target sat, labelled the word that actually followed. An arrow leads down from the input to a row of four red boxes holding the random numbers plus 0.0188, minus 0.0279, minus 0.0136 and plus 0.0074, annotated random numbers, this row has learned nothing at all yet. That feeds a blue box labelled rest of the network, which produces a bar chart headed what the model thinks comes next, with six near-equal bars for cat, dog, car, sat, ran and drove, each about 0.167, the bar for sat outlined in green, annotated every word gets about one sixth, the model has no idea, and that is fine. Below is an amber box reading loss equals minus the natural log of 0.167 equals 1.7913, noted as exactly the loss of a model that knows nothing since the natural log of 6 is 1.7918. A dashed red arrow labelled backward runs back up the right-hand side to the row, and beneath are the gradient that reaches that row, minus 0.1123, plus 0.4184, minus 0.5356 and plus 0.5735, and the row after one optimizer step, plus 0.0688, minus 0.0779, plus 0.0364 and minus 0.0426. A footer reads: nothing compared cat with dog, the only question asked was, did the model predict the next word?" />
+</div>
+
+*Figure 4: one real training step, before anything is learned. The model spreads its guess evenly, and `-ln(0.167) = 1.7913` — which is `ln(6)`, the exact loss of a model that knows nothing.*
+
+Then how does `cat`'s embedding get updated? This is where backpropagation becomes beautiful. The gradient travels back along the same path the forward pass took, and eventually reaches the row corresponding to `cat`. Then the optimizer changes that row. The embedding is learned **indirectly, through the prediction task**.
+
+---
+
+# So who provides the labels?
+
+You might object that there is no labelled data here. For language-model training there really is a target, even though it does not look like a traditional labelled dataset such as `image → cat`. The text itself supplies it. A single sentence gives us several training examples:
+
+```text
+input          target
+
+"The"          "cat"
+"The cat"      "sat"
+```
+
+The target is simply **the next token that actually appears in the training text**, so language-model training creates its own labels from the sequence. This is called **self-supervised learning**. Nobody has to hand-label `"The cat" → "sat"`, because the original text already tells us that.
+
+---
+
+# Two different training processes
+
+It is worth separating the two trainings in this course, because they happen at different stages and learn different things.
+
+```text
+BPE training                    Neural-network training
+      ↓                                   ↓
+vocabulary + merge rules        embedding vectors + weights
+```
+
+The tokenizer's mapping, `"cat" → 27`, is fixed once BPE training finishes in Chapter 17 and never changes again. The embedding's mapping, `27 → vector`, is learned during neural-network training and keeps changing for as long as the model trains.
 
 ---
 
@@ -302,7 +388,7 @@ We must add them — `W[16].grad += gradient1` then `W[16].grad += gradient2` �
   <img src="../assets/ch-18/scatter-add.svg" alt="A four-frame animation of the embedding backward pass for ids 2, 5 and 2 on a six-row, three-column gradient table with an upstream gradient of all ones. The first frame is headed before backward, weight dot grad is all zeros, and shows all six rows holding 0.00 in faint grey. The second frame is headed output position 0 came from id 2, add one one one into row 2, and row 2 turns red holding 1.00 1.00 1.00 marked used once. The third frame is headed output position 1 came from id 5 and row 5 turns red holding 1.00 1.00 1.00 while row 2 stays amber. The fourth frame is headed output position 2 came from id 2 again and row 2 turns red holding 2.00 2.00 2.00 marked used twice so the two gradients add. Rows 0, 1, 3 and 4 stay grey at 0.00 throughout, marked never looked up, stays zero. A footer reads: a row nobody looked up gets no gradient at all so the optimizer leaves it alone, and this is why the backward pass is a scatter-add and not a scatter-assign." />
 </div>
 
-*Figure 4: row 2 is looked up twice and ends at 2.00, while untouched rows stay at zero.*
+*Figure 5: row 2 is looked up twice and ends at 2.00, while untouched rows stay at zero.*
 
 The useful mental picture is:
 
@@ -318,17 +404,25 @@ gather a row                scatter-add into that row
 
 # Why does this create similarity?
 
-This is the interesting part about learned embeddings. At the beginning, there is no useful relationship between the rows — `cat`, `dog` and `car` are all just random vectors. Nobody tells the model that `cat ≈ dog`.
+This is the interesting part about learned embeddings. At the beginning, there is no useful relationship between the rows — `cat`, `dog` and `zebra` are all just random vectors, and the model knows nothing about their meanings. Nobody tells it that `cat ≈ dog`.
 
-Instead, training repeatedly changes the rows according to the contexts in which those tokens appear. If two tokens are useful in similar situations, their gradients can push their vectors in similar directions. Over many updates, structure can emerge in the embedding space.
+Now suppose that across a huge dataset:
+
+```text
+cat    appears near:   pet, eats, sleeps, kitten...
+dog    appears near:   pet, eats, sleeps, puppy...
+zebra  appears near:   horse, stripes, safari...
+```
+
+Training repeatedly changes the rows according to the contexts in which those tokens appear. If two tokens are useful in similar situations, their gradients push their vectors in similar directions, and over many updates structure emerges in the embedding space.
 
 <div align="center">
-  <img src="../assets/ch-18/similarity-emerges.svg" alt="A before-and-after comparison of a tiny trained embedding table. The training task is described at the top: cat and dog are both followed by the words eats and runs, while car is followed by drives. Each side shows three rows labelled cat, dog and car, and each row draws its four numbers as small signed bars extending right for positive and left for negative from a centre line, with the numeric values printed beside them. On the left, headed before training, random rows with no structure, the bars are tiny and unrelated, and cosine of cat and dog is minus 0.5228 while cosine of cat and car is minus 0.7343. On the right, headed after 400 steps, cat and dog have converged, the bars for cat and dog are visibly identical in size and direction while car's point the opposite way, and cosine of cat and dog is plus 0.9998 while cosine of cat and car is minus 0.4948. A footer reads: nobody wrote down that a cat is like a dog, the rows moved there on their own." />
+  <img src="../assets/ch-18/similarity-emerges.svg" alt="A before-and-after comparison of a tiny trained embedding table. The training task is described at the top: cat and dog are both followed by the words sat and ran, while car is followed by drove. Each side shows three rows labelled cat, dog and car, and each row draws its four numbers as small signed bars extending right for positive and left for negative from a centre line, with the numeric values printed beside them. On the left, headed before training, random rows with no structure, the bars are tiny and unrelated, and cosine of cat and dog is minus 0.5228 while cosine of cat and car is minus 0.7343. On the right, headed after 400 steps, cat and dog have converged, the bars for cat and dog are visibly identical in size and direction while car's point the opposite way, and cosine of cat and dog is plus 0.9998 while cosine of cat and car is minus 0.4948. A footer reads: nobody wrote down that a cat is like a dog, the rows moved there on their own." />
 </div>
 
-*Figure 5: a real training run. `cos(cat, dog)` goes from −0.5228 to +0.9998, purely because the two words are followed by the same words.*
+*Figure 6: a real training run. `cos(cat, dog)` goes from −0.5228 to +0.9998, purely because the two words are followed by the same words.*
 
-So: **similarity is learned from the training task. It is not stored in the token ID.**
+So: **similarity is learned from the training task. It is not stored in the token ID.** Meaning is not put into the embedding — it emerges from the training objective.
 
 ---
 
@@ -409,6 +503,10 @@ Make sure these ideas are clear:
 **What does `[batch, seq, dModel]` mean?** Examples × token positions × numbers per token.
 
 **How does an embedding learn?** The rows used by the batch receive gradients and are updated by the optimizer.
+
+**If the vectors are learned, what is in the table before training?** Random numbers. The table is created by the constructor and changed by training, not built by it.
+
+**Where does the loss come from, when nobody labelled the tokens?** From the prediction task. The target is the next token that actually appears in the training text, which the text supplies for free.
 
 **What happens when a token appears twice?** Both gradient contributions are added to the same row.
 
