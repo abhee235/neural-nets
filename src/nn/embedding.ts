@@ -37,7 +37,7 @@
  * pulls together the rows of tokens that keep appearing in similar contexts.
  * Nobody defines "similar"; it falls out of lowering the loss.
  */
-import type { Tensor } from "../tensor/index.ts";
+import { mulScalar, randn, zeros, type Tensor } from "../tensor/index.ts";
 import { TensorValue } from "../autograd/grad.ts";
 
 /**
@@ -82,7 +82,13 @@ export class Embedding {
    * raw Tensor first; wrapping twice creates a dead graph node.
    */
   constructor(vocabSize: number, dModel: number) {
-    throw new Error("Not implemented — read the chapter doc first");
+    this.vocabSize = vocabSize;                      // 23 for Ch 17's vocabulary
+    this.dModel = dModel;                            // 4 in the chapter, 768 in GPT-2
+    // randn gives std 1; x0.02 puts a dModel=16 row at length ~0.08, small
+    // enough that no token shouts over the others at step 0.
+    // Scale the RAW tensor, then wrap ONCE — this wrapped node is the leaf the
+    // optimizer updates, exactly as in Linear. Wrapping twice makes a dead node.
+    this.weight = new TensorValue(mulScalar(randn([vocabSize, dModel]), 0.02));
   }
 
   /**
@@ -142,7 +148,44 @@ export class Embedding {
    * `zeros([vocabSize, dModel])`, then add into it.
    */
   forward(ids: Tensor): TensorValue {
-    throw new Error("Not implemented — read the chapter doc first");
+    const rows = ids.size;                           // ids [1,4] -> 4 ids to look up
+    const values = new Float64Array(rows * this.dModel);  // 4 x 4 = 16 numbers to fill
+
+    for (let i = 0; i < rows; i++) {                 // i = 0,1,2,3  ->  ids 16, 4, 22, 11
+      // The Float64Array holds 16, not an integer type — Ch 16 left this here.
+      const id = Math.trunc(ids.data[i]!);           // 16.0 -> 16, usable as an index
+      for (let j = 0; j < this.dModel; j++) {
+        // row `id` of the table starts at id*dModel; row i of the output at i*dModel
+        values[i * this.dModel + j] = this.weight.data.data[id * this.dModel + j]!;
+      }                                              // i=0 copies table row 16 into output row 0
+    }
+
+    // Tensor is an INTERFACE, not a class — `new Tensor(...)` does not exist at
+    // runtime, because `import type` erases. Build the object literally.
+    const out = new TensorValue({
+      data: values,
+      shape: [...ids.shape, this.dModel],            // [1,4] plus dModel  ->  [1,4,4]
+      ndim: ids.ndim + 1,                            // 2 -> 3, one axis gained
+      size: values.length,                           // 16
+    });
+
+    out._inputs = [this.weight];                     // the table is the only thing upstream
+    out._backward = () => {
+      // grad.ts's `accumulate` is private, so handle the first contribution
+      // here: null means "no gradient yet", and zeros gives something to add into.
+      const grad = this.weight.grad ?? zeros([this.vocabSize, this.dModel]);
+      this.weight.grad = grad;
+
+      for (let i = 0; i < rows; i++) {               // the same walk as the forward pass
+        const id = Math.trunc(ids.data[i]!);         // ids [2,5,2]  ->  2, then 5, then 2
+        for (let j = 0; j < this.dModel; j++) {
+          // += not = : id 2 arrives at i=0 AND i=2, so row 2 ends at 2, not 1.
+          // Assigning would keep only the last visit and halve that token's learning.
+          grad.data[id * this.dModel + j] += out.grad!.data[i * this.dModel + j]!;
+        }                                            // rows never named by an id stay 0
+      }
+    };
+    return out;
   }
 
   /**
@@ -154,6 +197,6 @@ export class Embedding {
    * keeps them separate.
    */
   parameters(): TensorValue[] {
-    throw new Error("Not implemented — read the chapter doc first");
+    return [this.weight];                            // one leaf, shape [vocabSize, dModel]
   }
 }
