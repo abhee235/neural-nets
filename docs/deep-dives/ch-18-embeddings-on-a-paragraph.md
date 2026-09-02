@@ -1,0 +1,176 @@
+# Deep Dive — What an embedding table learns from one paragraph
+
+> Extends [Chapter 18: Token Embeddings](../part-4-tokenizer-and-inputs/ch-18-token-embeddings.md)
+>
+> Run it: `bun run exercises/deep-dive-embedding-paragraph.ts`
+
+Chapter 18 finished with a six-word table converging on a corpus built to make it converge. `cat` and `dog` were followed by the same two words, `car` was not, and after four hundred steps the two rows were nearly identical. That is a demonstration, not a result — the corpus was designed so the answer would appear.
+
+This runs the same machinery on ordinary prose and asks a harder question: **does structure appear when nobody arranged for it to?** The corpus is a 240-word paragraph, the table is 87 rows of 16 numbers, and everything here is measured rather than admired. Two of the things I expected to find turned out not to be true, and those are the interesting parts.
+
+---
+
+## The corpus, and the two decisions before any training
+
+The paragraph is three short scenes: some animals in a garden, some vehicles on a road, and a child watching both. Animals get their own verbs (`sleeps`, `runs`, `eats`), vehicles get theirs (`drives`, `carries`, `stops`), and the scenery — `garden`, `road`, `river`, `bridge` — is shared between them. **Nothing in the text says which words are animals.** There is no list, no tag, no category. If the table ends up separating them, it did so from word order alone.
+
+**Decision one: words, not BPE.** Chapter 17 built a byte-pair tokenizer and this deliberately does not use it. The question here is what a *word's* row learns, and BPE would split `carries` into pieces whose neighbour lists mean nothing to a reader. A real model uses BPE. This is a microscope, not a model.
+
+**Decision two: skip-gram.** The training task is the one word2vec used — for each word, predict the words around it:
+
+```text
+  ... the cat sleeps on the ...
+
+  centre "sleeps"  →  targets "the", "cat", "on", "the"
+```
+
+A window of ±2 over 240 words gives **954 (centre, context) pairs**. That is the entire supervision. There is no similarity term anywhere in the loss, no notion of a category, nothing that mentions `cat` and `dog` in the same breath. The model is `Embedding(87, 16) → Linear(16, 87) → cross-entropy`, which is 1,392 numbers in the table and 1,479 in the head.
+
+---
+
+## Run A: train on everything
+
+```text
+  954 pairs, 600 steps
+
+  loss  4.466  →  2.377          a uniform guess scores ln(87) = 4.466
+```
+
+It learns. Starting exactly at the uniform-guess line and falling to 2.377 means the model has genuinely picked up which words follow which. So what is in the table?
+
+```text
+  dog    ->  field 0.56   bird 0.56   at 0.51
+  cat    ->  fence 0.59   bread 0.54  seeds 0.53
+  bird   ->  sings 0.60   dog 0.56    fence 0.56
+  car    ->  child 0.56   bus 0.53    slow 0.49
+  bus    ->  driver 0.55  car 0.53    slow 0.47
+  train  ->  red 0.51     through 0.51  all 0.51
+```
+
+This is the first thing worth being honest about. **The individual neighbour lists are mostly junk.** `dog`'s closest word is `field`, because the paragraph says "the dog runs across the field" exactly once. `cat`'s is `fence`. `train`'s is `red`, a word that describes the car. These are co-occurrence accidents, not meaning — with 240 words, a single sentence is enough to dominate a row.
+
+But look past the top-1 entries and something survives: `bird` finds `dog`, `car` finds `bus`, `bus` finds `car`. So measure it properly, over the whole group rather than one lucky pair:
+
+```text
+  mean cosine within animals    0.490
+  mean cosine within vehicles   0.490          (averaged as "within")
+  mean cosine across the two    0.160
+                                ─────
+  gap                           0.330
+```
+
+Animals really are closer to animals than to vehicles. That gap is the actual result, and it is not an artifact of one run — see the last section.
+
+---
+
+## Why the picture is blurry
+
+<div align="center">
+  <img src="../assets/deep-dives/paragraph-frequency.svg" alt="A horizontal bar chart of the eight most frequent words in the 240-word paragraph. The bar for the word the is far longer than any other at 63 occurrences, drawn in red and labelled 26% of every word in the paragraph. Below it, and appears 9 times, then bird, is and train at 6 each, then dog, cat and from at 5 each, all drawn as short blue bars. A footer reads that every two-word window contains it, so it says nothing about which word is at the centre, and it still collects a quarter of the gradient, and that run B simply refuses to train on it." />
+</div>
+
+*Figure 1: one word is a quarter of the corpus.*
+
+`the` occurs **63 times in 240 words**. It is in almost every window, which means it is a context for almost every centre word — and a context that appears everywhere carries no information about *which* word is at the centre. Predicting `the` correctly is easy and tells the model nothing.
+
+It still takes a quarter of the gradient. Worse, because `the` sits in everyone's context, every pair of words in the vocabulary shares a context, and that shared context gives every pair a small positive similarity for free. This is exactly the problem word2vec addresses by subsampling frequent words. Here one word does nearly all the damage, so the fix is unusually blunt: refuse to train on it.
+
+---
+
+## Run B: refuse to train on `the`
+
+Dropping every pair where either side is `the` leaves **480 pairs — half the data.**
+
+<div align="center">
+  <img src="../assets/deep-dives/paragraph-training.svg" alt="A line chart of cross-entropy loss over 600 training steps for two runs. A dashed amber horizontal line marks ln(87) equals 4.466, labelled a uniform guess. Both curves start on that line. The blue curve, run A trained on all 954 pairs, falls steeply in the first fifty steps and flattens at 2.377. The red curve, run B trained on the 480 pairs remaining after the word the is dropped, falls faster and flattens lower at 1.798. A footer states that the two curves are not comparable because B is scored on a different, smaller set of pairs." />
+</div>
+
+*Figure 2: both runs leave the uniform line immediately. The two curves cannot be compared with each other.*
+
+**And here is the second thing to be honest about.** Run B ends at a loss of 1.798 against run A's 2.377, and it is tempting to call that better. It is not a valid comparison. The two runs are scored on **different sets of pairs** — B was handed an easier problem, because the pairs it dropped were the ambiguous ones where the answer was `the`. A lower number on a different exam is not a higher grade. The loss curves are worth showing only because both leave the uniform line, which says both runs learned something.
+
+The measurement that *can* be compared is the one taken on the table itself:
+
+```text
+              pairs    within   across    gap
+  run A         954     0.490    0.160   0.330
+  run B         480     0.310    0.085   0.225
+```
+
+I expected the gap to widen. **It did not** — if anything it shrank. What changed is *where the scale sits*: across-group similarity fell from 0.160 to 0.085, and over eight runs it falls from about 0.19 to about 0.05, sometimes going slightly negative. Dropping `the` does not push the groups further apart. It removes the shared baseline that made every unrelated pair of words look mildly related, so that **unrelated finally means zero** instead of meaning 0.19.
+
+That is a more interesting result than the one I went looking for, and it is the honest version of "subsampling helps".
+
+---
+
+## The table, flattened
+
+Sixteen numbers per word cannot be drawn, so the exercise reduces them to two by principal component analysis — implemented with power iteration, in about twenty lines, no libraries. Multiply a random direction by the covariance matrix over and over and it converges on the direction the data varies along most; subtract that component out and repeat for the second.
+
+<div align="center">
+  <img src="../assets/deep-dives/paragraph-map.svg" alt="A scatter plot of all 87 vocabulary words placed by their first two principal components. Most words are small faint grey circles. Three green circles labelled dog, cat and bird sit together in one region of the plot, and three red circles labelled car, bus and train sit apart from them in another. A legend marks animals in green, vehicles in red, and the other 81 words in grey, and the corner notes within minus across equals 0.23." />
+</div>
+
+*Figure 3: 87 words placed by PCA. Nothing labelled them.*
+
+The two families land in different places. Bear in mind what a flattening costs: two directions out of sixteen, so words that look close on the page may be far apart in the table, and the axes mean nothing in particular. The picture is a sanity check on the numbers above, not evidence in its own right.
+
+---
+
+## How much of this survives a rerun?
+
+Nothing here is seeded. `randn` draws fresh numbers every run, so the model starts somewhere different each time — and the figures above come from one particular run. Running the whole thing eight times:
+
+```text
+  run A                    mean     min      max
+    within animals        0.499   0.484    0.530
+    within vehicles       0.453   0.398    0.492
+    across                0.185   0.068    0.245
+
+  run B
+    within animals        0.364   0.310    0.422
+    within vehicles       0.331   0.252    0.403
+    across                0.054  -0.044    0.114
+```
+
+**In sixteen runs out of sixteen, across-group similarity was lower than within-group.** That is the claim worth making: the grouping is real and reproducible, even though every individual number moves by a third or more between runs.
+
+One statistic did not survive this check, and it is worth recording why. My first instinct was to report the **ratio** within ÷ across, which looked dramatic — run B scored 9×, 12×, even 23× where run A scored 2×. But `across` in run B sits near zero, and a ratio with a near-zero denominator is not a measurement. Across eight runs that ratio ranged from **−24 to +12**. The *gap* over the same eight runs moved from 0.21 to 0.43. The dramatic number was an artifact of dividing by almost nothing, and the boring number was the real one.
+
+---
+
+## What this does not show
+
+**240 words is nothing.** word2vec was trained on billions. The reason the neighbour lists read like noise is not a bug in the code — it is the sample size. Every rare word here appears once or twice, and one sentence decides its row.
+
+**No analogies.** The `king − man + woman ≈ queen` behaviour needs a vocabulary with many examples of each relationship. There is exactly one of everything here.
+
+**The groups were chosen in advance.** I picked `{dog, cat, bird}` and `{car, bus, train}` and then measured whether they separated. That is a fair test of a specific hypothesis, but it is not the same as discovering the categories from the table — a stronger experiment would cluster all 87 rows and see what falls out.
+
+**`dModel = 16` for 87 words is generous.** Roughly one dimension per five words, where a real model has one per few thousand. The table has more room to memorise than to generalise.
+
+---
+
+## What it does prove about the library
+
+Everything in this run is code from earlier chapters, composed without special-casing: `Embedding` from Chapter 18, `Linear` from Chapter 13, `crossEntropyFromLogits` from Chapter 12, `Adam` from Chapter 14, and the training loop from Chapter 15. The gradient path runs from a scalar loss, back through a matrix multiply, into a scatter-add over table rows, and the numbers that come out the far end are not noise.
+
+The scatter-add in particular gets a real workout here that the chapter's tests do not give it. In 954 pairs over an 87-word vocabulary, `the` is looked up 63 times *per batch* — so its row accumulates 63 gradient contributions in a single backward pass. If the backward assigned instead of adding, `the` would train on one occurrence out of 63 and every result on this page would be different.
+
+---
+
+## Things to try
+
+1. Change `WINDOW` from 2 to 5 and watch the neighbour lists get worse, not better. A wider window on a short corpus mostly adds noise.
+2. Set `CUTOFF` to 6 so `and`, `is` and `train` are dropped too. The across-group similarity falls further, but so does the vocabulary you can measure.
+3. Replace the paragraph with 250 words of your own, keeping two families of words with distinct verbs. Does the split still appear?
+4. Cluster all 87 rows by cosine similarity rather than testing the two groups you already chose, and see whether the categories fall out on their own.
+5. Train with `dModel = 2` and plot the rows directly, with no PCA at all. The structure will be worse — but you will be looking at the table itself rather than a shadow of it.
+
+---
+
+## Further reading
+
+- [Mikolov et al., 2013 — Efficient Estimation of Word Representations in Vector Space](https://arxiv.org/abs/1301.3781) — the skip-gram objective this uses, at the scale it needs.
+- [Mikolov et al., 2013 — Distributed Representations of Words and Phrases](https://arxiv.org/abs/1310.4546) — introduces the frequent-word subsampling that run B does bluntly, and negative sampling, which replaces the 87-way softmax when the vocabulary is large.
+- [Chapter 18 — Token Embeddings](../part-4-tokenizer-and-inputs/ch-18-token-embeddings.md) — the lookup, the scatter-add, and where the loss comes from.

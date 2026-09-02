@@ -422,6 +422,8 @@ Training repeatedly changes the rows according to the contexts in which those to
 
 *Figure 6: a real training run. `cos(cat, dog)` goes from −0.5228 to +0.9998, purely because the two words are followed by the same words.*
 
+> **Want to see this on real prose?** [Deep Dive — What an embedding table learns from one paragraph](../deep-dives/ch-18-embeddings-on-a-paragraph.md) trains an 87-word table on a 240-word paragraph, measures whether the structure is real, and finds that one of the obvious ways to measure it is not a measurement at all.
+
 So: **similarity is learned from the training task. It is not stored in the token ID.** Meaning is not put into the embedding — it emerges from the training objective.
 
 ---
