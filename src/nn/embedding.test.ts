@@ -12,6 +12,7 @@
  */
 import { describe, it, expect } from "bun:test";
 import { Embedding } from "./embedding.ts";
+import { TensorValue } from "../autograd/grad.ts";
 import { createTensor } from "../tensor/types.ts";
 import { matMul } from "../tensor/linalg.ts";
 import type { Tensor } from "../tensor/types.ts";
@@ -183,6 +184,25 @@ describe("Embedding backward", () => {
       table[k] = original;
       expect(analytic[k]!).toBeCloseTo((up - down) / (2 * EPSILON), 5);
     }
+  });
+
+  it("matches the chapter's hand derivation cell by cell", () => {
+    // The worked example in "The backward pass": W is three rows of two, and
+    // ids [2, 0, 2] look up row 2 twice. With a distinct upstream gradient per
+    // output cell, dL/dW[r][c] is the sum of dL/dout[i][c] over the positions i
+    // where ids[i] = r — so row 2 gets 1+5 and 2+6, row 0 gets 3 and 4, and
+    // row 1, looked up by nobody, sums an empty list to zero.
+    const embedding = new Embedding(3, 2);
+    const table = [1, 2, 3, 4, 5, 6];
+    for (let k = 0; k < table.length; k++) embedding.weight.data.data[k] = table[k]!;
+
+    const out = embedding.forward(createTensor([2, 0, 2], [3]));
+    expect(Array.from(out.data.data)).toEqual([5, 6, 1, 2, 5, 6]);
+
+    // L = sum(out * G) makes dL/dout exactly G, one traceable number per cell.
+    const G = new TensorValue(createTensor([1, 2, 3, 4, 5, 6], [3, 2]));
+    out.mul(G).sum().backward();
+    expect(Array.from(embedding.weight.grad!.data)).toEqual([3, 4, 0, 0, 6, 8]);
   });
 
   it("refuses a non-scalar root, so callers must reduce first", () => {

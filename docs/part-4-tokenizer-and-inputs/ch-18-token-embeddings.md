@@ -442,7 +442,84 @@ Implement the embedding layer in [`src/nn/embedding.ts`](../../src/nn/embedding.
 
 # The backward pass
 
-The forward pass was easy: ID → row. The backward pass must answer: which row produced this output? The answer is already in the input IDs. So for each output position:
+The forward pass was easy: ID → row. The backward pass must answer: which row produced this output? The answer is already in the input IDs — but it is worth deriving rather than asserting, because every property we claimed earlier falls out of a single line of algebra.
+
+## Write the forward pass down as an equation
+
+For output position `i` and column `j`:
+
+```text
+out[i][j] = W[ids[i]][j]
+```
+
+That is the whole forward pass. No sums, no products — output cell `[i][j]` **is** weight cell `[ids[i]][j]`, copied.
+
+## Ask where one weight cell went
+
+Take a case small enough to check by hand: three words, two numbers each, and `ids = [2, 0, 2]`.
+
+```text
+W = [[1, 2],        ids = [2, 0, 2]        out = [[5, 6],
+     [3, 4],                                      [1, 2],
+     [5, 6]]                                      [5, 6]]
+```
+
+Now pick one cell of the table and ask where it ended up. `W[2][0]` holds 5, and 5 appears **twice** in the output, because `ids[0]` and `ids[2]` are both 2:
+
+```text
+        W[2][0] = 5
+           │
+           ├──────────►  out[0][0]        because ids[0] = 2
+           └──────────►  out[2][0]        because ids[2] = 2
+```
+
+That is Chapter 8's fan-out picture — one value feeding more than one place — and Chapter 8's rule for a value used more than once was to **add** its contributions.
+
+## The chain rule, once
+
+The loss depends on `W[2][0]` only through the two output cells it was copied into, so:
+
+```text
+dL/dW[2][0]  =  dL/dout[0][0]  +  dL/dout[2][0]
+```
+
+Notice there are no multipliers on those edges. In Chapter 13 each edge carried a factor because the forward pass *multiplied*; here the forward pass *copied*, so each edge's derivative is 1 and the gradient passes straight through unchanged.
+
+In general, for any row `r` and column `c`:
+
+```text
+dL/dW[r][c]  =  sum of dL/dout[i][c]  over every position i where ids[i] = r
+```
+
+That one line is the entire backward pass.
+
+## Check it on numbers
+
+Give every output cell its own upstream gradient, so each contribution can be traced:
+
+```text
+dL/dout = [[1, 2],
+           [3, 4],
+           [5, 6]]
+
+  row 2   looked up at positions 0 and 2   ->   c=0:  1 + 5  = 6     c=1:  2 + 6  = 8
+  row 0   looked up at position 1          ->   c=0:      3  = 3     c=1:      4  = 4
+  row 1   never looked up                  ->   c=0: no terms = 0    c=1: no terms = 0
+
+dL/dW = [[3, 4],
+         [0, 0],
+         [6, 8]]
+```
+
+## Every claim we made reads straight off that line
+
+**A row nobody looked up gets zero.** Its sum has no terms, and an empty sum is 0. That is row 1.
+
+**A row used twice collects both contributions.** Its sum has two terms, and they add: `1 + 5 = 6`. That is row 2, and it is why the operation is a scatter-**add**. Assigning would keep only the last term and quietly halve that token's learning.
+
+**Columns never mix.** The sum runs over positions `i`, never over columns — `dL/dW[r][c]` only ever collects `dL/dout[i][c]`, the same column `c`. Column 0 of a row is fed by column 0 of the output and nothing else.
+
+## So the code is
 
 ```text
 id = 16
@@ -453,8 +530,6 @@ weight.grad[16] += gradient
 ```
 
 If the same ID occurs again, its gradients are added to the same row. Rows that were never used remain unchanged by this batch. This is the only genuinely new autograd pattern in this chapter.
-
----
 
 # A note about integer IDs
 
