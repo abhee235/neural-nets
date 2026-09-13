@@ -28,6 +28,6 @@
   <rect x="150" y="274" width="33.3" height="20" rx="3" fill="#dde8f0" stroke="#1e6091" stroke-width="1.1"/>
   <text x="191.3" y="288.0" text-anchor="start" font-family="monospace" font-size="9.5" font-weight="400" fill="#8b7355">5</text>
   <text x="360.0" y="268.0" text-anchor="middle" font-family="monospace" font-size="9" font-weight="400" fill="#8b7355">every two-word window contains it, so it says nothing about WHICH word is at the centre</text>
-  <text x="360.0" y="288.0" text-anchor="middle" font-family="monospace" font-size="9" font-weight="700" fill="#a94442">&#8212; and it still collects a quarter of the gradient</text>
+  <text x="360.0" y="288.0" text-anchor="middle" font-family="monospace" font-size="9" font-weight="700" fill="#a94442">&#8212; and it sits on one side of 474 of the 954 training pairs</text>
   <text x="360.0" y="308.0" text-anchor="middle" font-family="monospace" font-size="9" font-weight="700" fill="#2e7d32">run B simply refuses to train on it</text>
 </svg>

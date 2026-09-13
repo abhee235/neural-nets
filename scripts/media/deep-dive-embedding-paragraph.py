@@ -91,7 +91,9 @@ for i, (word, count) in enumerate(TOP):
                       % (count * 100.0 / total), 9, "#fff", "middle", "700"))
 g.append(mono(360, 268, "every two-word window contains it, so it says nothing about WHICH "
               "word is at the centre", 9, MUTE, "middle"))
-g.append(mono(360, 288, "&#8212; and it still collects a quarter of the gradient", 9, RED_S, "middle", "700"))
+# Derived, not asserted: the pairs run B loses are exactly the pairs with "the" on one side.
+g.append(mono(360, 288, "&#8212; and it sits on one side of %d of the %d training pairs"
+              % (D["runA"]["pairs"] - D["runB"]["pairs"], D["runA"]["pairs"]), 9, RED_S, "middle", "700"))
 g.append(mono(360, 308, "run B simply refuses to train on it", 9, GRN, "middle", "700"))
 g.append("</svg>")
 write("paragraph-frequency.svg", NL.join(g) + NL,

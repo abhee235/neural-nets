@@ -121,37 +121,54 @@ It learns. Starting exactly at the uniform-guess line and falling to 2.377 means
 
 This is the first thing worth being honest about. **The individual neighbour lists are mostly junk.** `dog`'s closest word is `field`, because the paragraph says "the dog runs across the field" exactly once. `cat`'s is `fence`. `train`'s is `red`, a word that describes the car. These are co-occurrence accidents, not meaning — with 240 words, a single sentence is enough to dominate a row.
 
-But look past the top-1 entries and something survives: `bird` finds `dog`, `car` finds `bus`, `bus` finds `car`. So measure it properly, over the whole group rather than one lucky pair. Remember what these numbers mean: a cosine of 1 would mean two rows point in exactly the same direction, 0 means they have nothing in common, and a negative number means they point opposite ways.
+But look past the top-1 entries and something survives: `bird` finds `dog`, `car` finds `bus`, `bus` finds `car`. So measure it properly, over the whole group rather than one lucky pair.
+
+### How "within" and "across" are actually built
+
+There are three animal words, so there are exactly three ways to pick two *different* ones: `(dog,cat)`, `(dog,bird)`, `(cat,bird)`. Average the cosine of those three pairs and that is how similar the animals are to each other. Do the same for the three vehicles — `(car,bus)`, `(car,train)`, `(bus,train)` — and average those. `within` blends the two group scores into one number.
+
+`across` is built the same way, but on the pairs that cross the groups: every animal paired with every vehicle, `3 × 3 = 9` pairs — `(dog,car)`, `(dog,bus)`, `(dog,train)`, `(cat,car)` … all nine — averaged into one number.
+
+Remember what a cosine actually measures: 1 means two rows point in exactly the same direction, 0 means they have nothing in common, and a negative number means they point opposite ways.
 
 ```text
-  mean cosine within animals    0.490
-  mean cosine within vehicles   0.490          (averaged as "within")
-  mean cosine across the two    0.160
-                                ─────
-  gap                           0.330
+  within   (the two groups' self-similarity, blended together)   0.490
+  across   (every animal paired with every vehicle, averaged)    0.160
+                                                                  -----
+  gap      within - across                                       0.330
 ```
 
-0.49 is nowhere near "identical" — Chapter 18's rigged example reached 0.9998 — but it is a long way from 0.16, which is what animals score against vehicles. Animals really are closer to animals than to vehicles. That gap is the actual result, and it is not an artifact of one run — see the last section.
+0.49 is nowhere near "identical" — Chapter 18's rigged example reached 0.9998 — but it is a long way from 0.16, which is what animals score against vehicles. Animals really are closer to animals than to vehicles.
+
+(One honest note: `within` here is the animals' own three-pair average and the vehicles' own three-pair average, *already blended into a single number* — 0.490 is not both groups independently scoring exactly the same. The "How much of this survives a rerun?" section further down shows the two groups measured separately, and they are usually not equal to each other.)
+
+That gap is the actual result, and it is not an artifact of one run — see the last section.
 
 ---
 
 ## Why the picture is blurry
 
+Before fixing anything, look at which words the paragraph actually uses most.
+
 <div align="center">
-  <img src="../assets/deep-dives/paragraph-frequency.svg" alt="A horizontal bar chart of the eight most frequent words in the 240-word paragraph. The bar for the word the is far longer than any other at 63 occurrences, drawn in red and labelled 26% of every word in the paragraph. Below it, and appears 9 times, then bird, is and train at 6 each, then dog, cat and from at 5 each, all drawn as short blue bars. A footer reads that every two-word window contains it, so it says nothing about which word is at the centre, and it still collects a quarter of the gradient, and that run B simply refuses to train on it." />
+  <img src="../assets/deep-dives/paragraph-frequency.svg" alt="A horizontal bar chart of the eight most frequent words in the 240-word paragraph. The bar for the word the is far longer than any other at 63 occurrences, drawn in red and labelled 26% of every word in the paragraph. Below it, and appears 9 times, then bird, is and train at 6 each, then dog, cat and from at 5 each, all drawn as short blue bars. A footer reads that every two-word window contains it, so it says nothing about which word is at the centre, and it sits on one side of 474 of the 954 training pairs, and that run B simply refuses to train on it." />
 </div>
 
 *Figure 1: one word is a quarter of the corpus.*
 
-`the` occurs **63 times in 240 words**. It is in almost every window, which means it is a nearby word for almost every centre word — and a word that appears everywhere carries no information about *which* word is at the centre. Predicting `the` correctly is easy and tells the model nothing.
+`the` occurs **63 times in 240 words** — a quarter of every word you read in the paragraph. Now think about what that does to the pairs. With a window of 2, a word gets paired with `the` whenever `the` sits within two positions of it, and in this paragraph almost every word has one that close. So `the` ends up as a nearby word for almost every centre word.
 
-It still takes a quarter of the gradient. Worse, because `the` sits in everyone's window, every pair of words in the vocabulary shares a neighbour, and that shared neighbour gives every pair a small positive similarity for free. This is exactly the problem word2vec addresses by subsampling frequent words. Here one word does nearly all the damage, so the fix is unusually blunt: refuse to train on it.
+You can count exactly how much of the training that is. Remove every pair with `the` on either side and the 954 pairs drop to 480 — so **474 pairs, half of everything the model trains on, involve `the`.**
+
+That would be fine if those pairs taught the model something. They don't. Ask "which word sits near `cat`?" and `the` is a correct answer — but it is also a correct answer for `dog`, `car`, `river` and nearly everything else. A neighbour that shows up beside every word tells you nothing about *which* word it is beside.
+
+It does real damage, too, not just wasted effort. Because almost every word shares `the` as a neighbour, training nudges almost every row a little toward the same place, so every pair of words picks up a small similarity for free, whether they are related or not. word2vec handles this by **subsampling** — training on very common words less often. Here one word causes nearly all the trouble, so you can use a much blunter fix: stop training on it altogether.
 
 ---
 
 ## Run B: refuse to train on `the`
 
-Dropping every pair where either side is `the` leaves **480 pairs — half the data.**
+Remove every pair with `the` on either side, and train a fresh table on the **480 pairs** that remain.
 
 <div align="center">
   <img src="../assets/deep-dives/paragraph-training.svg" alt="A line chart of cross-entropy loss over 600 training steps for two runs. A dashed amber horizontal line marks ln(87) equals 4.466, labelled a uniform guess. Both curves start on that line. The blue curve, run A trained on all 954 pairs, falls steeply in the first fifty steps and flattens at 2.377. The red curve, run B trained on the 480 pairs remaining after the word the is dropped, falls faster and flattens lower at 1.798. A footer states that the two curves are not comparable because B is scored on a different, smaller set of pairs." />
@@ -159,9 +176,9 @@ Dropping every pair where either side is `the` leaves **480 pairs — half the d
 
 *Figure 2: both runs leave the uniform line immediately. The two curves cannot be compared with each other.*
 
-**And here is the second thing to be honest about.** Run B ends at a loss of 1.798 against run A's 2.377, and it is tempting to call that better. It is not a valid comparison. The two runs are scored on **different sets of pairs** — B was handed an easier problem, because the pairs it dropped were the ambiguous ones where the answer was `the`. A lower number on a different exam is not a higher grade. The loss curves are worth showing only because both leave the uniform line, which says both runs learned something.
+Your first instinct will be to compare the two losses. Run B ends at 1.798, run A at 2.377, so run B looks better. **That comparison doesn't hold.** A loss is an average over the pairs a model is scored on, and these two runs are scored on *different* pairs. Run B never has to predict `the` at all — and those were exactly the pairs where no answer could ever be certain. It was handed an easier exam, so its lower score means nothing. What the two curves *do* tell you is that both leave the uniform-guess line, which means both runs learned something.
 
-The measurement that *can* be compared is the one taken on the table itself:
+To compare the runs fairly, measure the one thing they share — the table itself — using the same `within`, `across` and `gap` you just learned to build:
 
 ```text
               pairs    within   across    gap
@@ -169,9 +186,11 @@ The measurement that *can* be compared is the one taken on the table itself:
   run B         480     0.310    0.085   0.225
 ```
 
-I expected the gap to widen. **It did not** — if anything it shrank. What changed is *where the scale sits*: across-group similarity fell from 0.160 to 0.085, and over eight runs it falls from about 0.19 to about 0.05, sometimes going slightly negative. Dropping `the` does not push the groups further apart. It removes the shared baseline that made every unrelated pair of words look mildly related, so that **unrelated finally means zero** instead of meaning 0.19.
+Here is the part that surprises most people. You would expect removing `the` to push animals and vehicles further apart, so the gap should grow. **It doesn't — it shrinks slightly, from 0.330 to 0.225.**
 
-That is a more interesting result than the one I went looking for, and it is the honest version of "subsampling helps".
+Look at which number moved instead: `across` fell from 0.160 to 0.085 (and over the eight runs in the last section, from about 0.19 to about 0.05). That is the free similarity from the shared `the` neighbour disappearing. In run A, even an animal and a vehicle scored about 0.16 against each other, simply because both sat next to `the` so often. In run B, unrelated words score close to zero — which is what "unrelated" ought to mean.
+
+So dropping `the` doesn't widen the separation. It moves the whole scale down, so that **zero actually means unrelated**. That, measured, is what "subsampling helps" really means.
 
 ---
 
@@ -193,7 +212,9 @@ The two families land in different places. Bear in mind what a flattening costs:
 
 ## How much of this survives a rerun?
 
-Nothing here is seeded. `randn` draws fresh numbers every run, so the model starts somewhere different each time — and the figures above come from one particular run. Running the whole thing eight times:
+Every number so far came from a single training run, and training starts from random numbers: `randn` fills the table with fresh random values every time you run the exercise. Nothing here is **seeded** — nothing fixes those random numbers so they come out the same on each run. So it is fair to ask whether the result was just luck.
+
+Here is the same experiment run eight times. This time `within` is split back into its two halves, so you can see the animals and the vehicles separately:
 
 ```text
   run A                    mean     min      max
@@ -207,9 +228,9 @@ Nothing here is seeded. `randn` draws fresh numbers every run, so the model star
     across                0.054  -0.044    0.114
 ```
 
-**In sixteen runs out of sixteen, across-group similarity was lower than within-group.** That is the claim worth making: the grouping is real and reproducible, even though every individual number moves by a third or more between runs.
+Every individual number moves by a third or more from run to run. But one thing held every single time: **in all sixteen runs — eight of A and eight of B — the animals were closer to each other than to the vehicles, and so were the vehicles.** You can check that from the table alone: even the *lowest* within score in each block is higher than the *highest* across score. That is the finding you can trust.
 
-One statistic did not survive this check, and it is worth recording why. My first instinct was to report the **ratio** within ÷ across, which looked dramatic — run B scored 9×, 12×, even 23× where run A scored 2×. But `across` in run B sits near zero, and a ratio with a near-zero denominator is not a measurement. Across eight runs that ratio ranged from **−24 to +12**. The *gap* over the same eight runs moved from 0.21 to 0.43. The dramatic number was an artifact of dividing by almost nothing, and the boring number was the real one.
+There is a lesson here about how to measure it, too. A natural first idea is to report `within ÷ across` — "animals are five times more similar to each other than to vehicles" sounds like a strong result. Try it on run B and it falls apart: `across` sits near zero, sometimes just below it, and dividing by a number close to zero produces wild answers. Over the eight runs that ratio swung from **−24 to +12**, while the `gap` stayed between 0.21 and 0.43. Whenever the number you would divide by can land near zero, subtract instead.
 
 ---
 
@@ -219,7 +240,7 @@ One statistic did not survive this check, and it is worth recording why. My firs
 
 **No analogies.** The `king − man + woman ≈ queen` behaviour needs a vocabulary with many examples of each relationship. There is exactly one of everything here.
 
-**The groups were chosen in advance.** I picked `{dog, cat, bird}` and `{car, bus, train}` and then measured whether they separated. That is a fair test of a specific hypothesis, but it is not the same as discovering the categories from the table — a stronger experiment would cluster all 87 rows and see what falls out.
+**The groups were chosen in advance.** The exercise decides up front that `{dog, cat, bird}` and `{car, bus, train}` are the groups, and then measures whether they separated. That is a fair test of one specific guess, but it is not the same as the table *discovering* the categories on its own — a stronger experiment would group all 87 rows by similarity and see what falls out.
 
 **`dModel = 16` for 87 words is generous.** Roughly one dimension per five words, where a real model has one per few thousand. The table has more room to memorise than to generalise.
 
