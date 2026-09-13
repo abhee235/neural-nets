@@ -22,25 +22,7 @@ BPE
 token IDs
 ```
 
-For example, `"low lower"` might become `[16, 4, 22, 11]`. That is useful for the tokenizer. But now we have a problem.
-
-The neural network is about to receive `16`. What does 16 mean? It does not mean 16 times something, and it does not mean that token 16 is twice as meaningful as token 8. It is just a label.
-
-So we need to turn a **token ID** into **numbers the neural network can work with**. That is what an embedding does: an embedding maps each token ID to a learned vector of numbers.
-
----
-
-# Why can't we use the ID itself?
-
-Suppose our vocabulary contains:
-
-```text
-cat   → 4
-dog   → 5
-zebra → 6
-```
-
-If we feed these numbers directly into a network, we are pretending that dog is slightly larger than cat, and zebra is slightly larger than dog. There is no reason for that to be true. The tokenizer assigned those IDs simply because it needed unique labels, and the same token could have received completely different IDs.
+`"low lower"` becomes `[16, 4, 22, 11]`. That is useful for the tokenizer. But the network is about to receive these four numbers directly, and here is the problem: 16 is not "16 times" anything. Token 16 is `low` and token 22 is `lowe` — if we feed 22 and 16 straight into the network, we are claiming `lowe` is **1.375 times** `low`. Nothing about that is true. The tokenizer only needed unique labels, and Chapter 17 was explicit that it handed them out in whatever order it happened to learn merges in — an accident of counting, not of meaning.
 
 So a token ID is a **label**, not a **meaning**. We need another representation.
 
@@ -48,7 +30,7 @@ So a token ID is a **label**, not a **meaning**. We need another representation.
 
 # Our first idea: one-hot vectors
 
-A natural solution is to give every token its own position. For a vocabulary of four tokens:
+A natural fix is to give every token its own position instead of a shared number line. For a vocabulary of four tokens:
 
 ```text
 token 0 → [1, 0, 0, 0]
@@ -57,53 +39,68 @@ token 2 → [0, 0, 1, 0]
 token 3 → [0, 0, 0, 1]
 ```
 
-This is called **one-hot encoding**. Now there is no fake ordering — token 0 isn't smaller than token 3, they simply occupy different positions. So one-hot fixes our first problem. But it creates another.
+This is called **one-hot encoding**. Now there is no fake ordering — token 0 isn't smaller than token 3, they simply occupy different positions. That fixes the first problem.
+
+It does not fix the second one. Measure the distance between the one-hot vectors for three of our own tokens — the space (id 4), `low` (id 16), `lowe` (id 22):
+
+```text
+distance( onehot(4),  onehot(16) )  =  1.414214
+distance( onehot(16), onehot(22) )  =  1.414214
+distance( onehot(4),  onehot(22) )  =  1.414214
+```
+
+Every pair is exactly `√2` apart. The space is exactly as far from `low` as `low` is from `lowe`. **One-hot cannot express that two tokens are alike**, because in one-hot no two tokens are ever more alike than any other pair.
 
 ---
 
-# One-hot still doesn't tell us that tokens can be similar
+# One-hot times the table is just a lookup
 
-Imagine `cat`, `dog` and `car`. A useful representation might eventually learn that `cat ≈ dog` while `cat ≠ car`. But one-hot says:
+We are not going to stop at one-hot — it is an argument, not something to compute. Multiply a one-hot vector by a table of numbers and see what survives.
+
+Suppose we multiply a one-hot vector by a small demonstration table — six rows, four numbers each, so every value fits on the page and the arithmetic can be checked by hand.
+
+<div align="center">
+  <img src="../assets/ch-18/onehot-is-lookup.svg" alt="A diagram showing a one-hot column multiplied by a six-row, four-column table W. The one-hot holds a 1 in position four, drawn as an amber box, and zeros elsewhere drawn as faint grey boxes. Beside each zero the matching row of W is faint grey, annotated times zero, all zero, discarded. Beside the 1, row four of W is drawn in bold red holding minus 0.10, 0.00, 0.10 and 0.20, annotated times one, survives. Below, an equals sign leads to an amber result row holding exactly those same four numbers, labelled which is exactly W row four. A footer reads: so the multiply can be skipped entirely, copy row four and be done." />
+</div>
+
+*Figure 1: every row but one is multiplied by zero, so the product is just that one row.*
+
+Every output number is a sum over all six rows, one term per row of the table. But the one-hot vector is zero everywhere except one position, so five of those six terms vanish — and a sum of five zeros plus one row is just that row. `oneHot(4) @ W` equals `W[4]`, exactly.
+
+So do not build the one-hot vector, and do not do the multiply. Go straight from the ID to the row:
 
 ```text
-cat → [1, 0, 0]
-dog → [0, 1, 0]
-car → [0, 0, 1]
+ID
+ ↓
+lookup row
+ ↓
+embedding vector
 ```
 
-Every pair is equally different. There is no room to learn that some tokens are more related than others.
-
-We want a representation whose numbers can be learned from training. For example:
-
-```text
-cat → [ 0.2, -0.1,  0.7, 0.3 ]
-dog → [ 0.1, -0.2,  0.6, 0.4 ]
-car → [-0.8,  0.5, -0.2, 0.1 ]
-```
-
-We are not saying these are the correct vectors. We are saying that a learned vector gives the model room to discover useful relationships.
+One-hot was never something to compute. It was the argument for why a lookup is the right thing to do — and having made the argument, it disappears.
 
 ---
 
-# How many numbers should one token get?
+# What if the row's numbers could be learned?
 
-Now we need to choose the size of that vector. For this chapter, let's keep it small — `dModel = 4` — so one token might be represented as:
+Notice what the table `W` in that argument actually was: any six rows of numbers would have made the arithmetic work. What makes a table *useful* is if its numbers can be trained.
 
-```text
-low → [0.2, -0.1, 0.7, 0.3]
-```
+We need to choose how many numbers go in each row. Keep it small for this chapter — `dModel = 4` — so one token might be represented as `low → [0.2, -0.1, 0.7, 0.3]`. `dModel` simply means: how many numbers represent one token inside the model. It is a design choice. A larger value gives each token more room to be represented, but also makes later parts of the model larger.
 
-`dModel` simply means: how many numbers do we use to represent one token inside the model? It is a design choice. A larger value gives each token more room to be represented, but also makes later parts of the model larger. For now, remember only this:
+This is a different knob from `vocabSize`. BPE decided how many *different* tokens exist — that's `vocabSize`. The model designer decides how many numbers describe *each* token — that's `dModel`:
 
 ```text
-dModel = vector size of one token
+BPE:     How many different tokens do we have?    →  vocabSize
+Model:   How many numbers represent each token?   →  dModel
 ```
+
+For our small model, `dModel = 4` is fine. Larger models use much larger values, but the idea stays exactly the same.
 
 ---
 
-# Put all the vectors in one table
+# Put every token's vector in one table
 
-Suppose we have `vocabSize = 6` and `dModel = 4`. We can keep every token vector in one matrix:
+Suppose we have `vocabSize = 6` and `dModel = 4`. Keep every token's vector in one matrix:
 
 ```text
 W =
@@ -116,39 +113,15 @@ W =
 [token 5]  [ ... ... ... ... ]
 ```
 
-Its shape is `[vocabSize, dModel]`, so here `[6, 4]`. Each row belongs to one token. For example, `W[4] = [0.2, -0.1, 0.7, 0.3]` means `embedding(4) = [0.2, -0.1, 0.7, 0.3]`.
+Its shape is `[vocabSize, dModel]`, so here `[6, 4]`. Each row belongs to one token. `W[4] = [0.2, -0.1, 0.7, 0.3]` means `embedding(4) = [0.2, -0.1, 0.7, 0.3]`.
 
 So an embedding layer is simply **a learned lookup table**.
 
 ---
 
-# Why did we start with one-hot?
-
-One-hot gives us a useful way to see why the lookup works. Suppose token 4 becomes a one-hot vector. If we multiply it by the table — `oneHot(4) @ W` — every row except row 4 is multiplied by zero. Only row 4 survives.
-
-<div align="center">
-  <img src="../assets/ch-18/onehot-is-lookup.svg" alt="A diagram showing a one-hot column multiplied by a six-row, four-column table W. The one-hot holds a 1 in position four, drawn as an amber box, and zeros elsewhere drawn as faint grey boxes. Beside each zero the matching row of W is faint grey, annotated times zero, all zero, discarded. Beside the 1, row four of W is drawn in bold red holding minus 0.10, 0.00, 0.10 and 0.20, annotated times one, survives. Below, an equals sign leads to an amber result row holding exactly those same four numbers, labelled which is exactly W row four. A footer reads: so the multiply can be skipped entirely, copy row four and be done." />
-</div>
-
-*Figure 1: every row but one is multiplied by zero, so the product is just that one row.*
-
-So `oneHot(4) @ W` equals `W[4]`. The one-hot vector was useful for understanding the operation, but we don't need to construct it in code. We can go directly from ID 4 to `W[4]`, which is much cheaper than building a huge mostly-zero vector and multiplying it by the entire table.
-
-So the forward pass is:
-
-```text
-ID
- ↓
-lookup row
- ↓
-embedding vector
-```
-
----
-
 # Connect it to Chapter 17
 
-Chapter 17 gave us `"low lower"` → BPE → `[16, 4, 22, 11]`. Now embedding does this:
+We have been using this sentence since the start of the chapter. Chapter 17 turns `"low lower"` into `[16, 4, 22, 11]`; now embedding does this:
 
 ```text
 [16, 4, 22, 11]
@@ -173,35 +146,11 @@ So the tokenizer answers "which token is this?" and the embedding answers "what 
 
 ---
 
-# One sequence
+# From one token to a batch
 
-Suppose our token IDs are `[16, 4, 22, 11]`. There are four tokens, so `seqLen = 4`. If `dModel = 4`, then each token becomes a vector of length 4:
+Our token IDs are `[16, 4, 22, 11]`. Four tokens, so `seqLen = 4`. Each token becomes a vector of length `dModel`, so the shape changes from `[seqLen]` to `[seqLen, dModel]` — here, from `[4]` to `[4, 4]`. Nothing complicated: the same four positions, one vector attached to each.
 
-```text
-[
-  [ ... ... ... ... ],
-  [ ... ... ... ... ],
-  [ ... ... ... ... ],
-  [ ... ... ... ... ]
-]
-```
-
-The shape changes from `[seqLen]` to `[seqLen, dModel]` — in this example, from `[4]` to `[4, 4]`. Nothing complicated happened. We kept the four token positions and attached one vector to each position.
-
----
-
-# Now add a batch
-
-During training, we usually process several examples together. Suppose we have:
-
-```text
-[16, 4, 22, 11]
-[16, 8, 31, 11]
-```
-
-There are 2 examples and 4 tokens in each example, so batch size is 2 and `seqLen` is 4. The ID tensor has shape `[2, 4]`, which you can read as `[batch, seq]`, where batch is the number of examples and seq is the number of token positions in each example.
-
-Now embedding adds the vector dimension, taking `[2, 4]` to `[2, 4, 4]`, or `[batch, seq, dModel]`.
+During training we usually process several examples together. Put `[16, 4, 22, 11]` beside a second sentence's ids, `[16, 8, 31, 11]`: two examples, four tokens each, so the ids tensor is `[batch, seq] = [2, 4]`. Embedding adds the vector dimension, taking `[2, 4]` to `[2, 4, 4]`, or `[batch, seq, dModel]`.
 
 <div align="center">
   <img src="../assets/ch-18/batch-shapes.svg" alt="A diagram showing a batch of ids becoming a batch of vectors. On the left, an ids tensor labelled shape 2 by 4 is drawn as two rows of four amber boxes: the first row holds 16, 4, 22 and 11, the second holds 16, 8, 31 and 11, labelled e0 and e1. An arrow labelled embedding points right. On the right, an output labelled shape 2 by 4 by 4 is drawn as two stacked slabs, one per example, each slab having four rows with the id in an amber box and four red cells beside it standing for that token's four numbers. A footer reads: 2 arrow examples, 4 arrow tokens per example, 4 arrow numbers per token." />
@@ -213,20 +162,11 @@ Read the three numbers as: 2 → examples, 4 → tokens per example, 4 → numbe
 
 ---
 
-# Where does dModel come from?
+# How the table actually learns
 
-Unlike `vocabSize`, `dModel` is not chosen by BPE. BPE decides which tokens exist, so it determines `vocabSize`. The model designer decides how wide each internal token representation should be, which is `dModel`. So the two choices have different jobs:
+Every number in the table so far has been made up for illustration. Here is what is actually in it, and how it gets there.
 
-```text
-BPE:     How many different tokens do we have?    →  vocabSize
-Model:   How many numbers represent each token?   →  dModel
-```
-
-For our small model, we can simply choose `dModel = 4`. Later, larger models might use much larger values. The idea stays exactly the same.
-
----
-
-# Where do the embedding values come from?
+## The table starts random
 
 At the beginning, the table contains small random numbers — for example `W[16] = [0.03, -0.01, 0.02, 0.01]`. Those numbers do not have useful meaning yet. The embedding table is a set of trainable parameters, just like the weights in Chapter 13's `Linear` layer.
 
@@ -252,33 +192,15 @@ initialized row          ↓                  embedding
                       update row
 ```
 
-That is exactly the same pattern as the `Linear` layer. Its weights don't start out learned either — you create a random `W` and `b`, and training turns them into learned parameters. Embedding weights are no different. The table exists from the moment the constructor runs; it is not *built* by learning, it is *changed* by learning.
+That is exactly the same pattern as the `Linear` layer. Its weights don't start out learned either — you create a random `W` and `b`, and training turns them into learned parameters. The table exists from the moment the constructor runs; it is not *built* by learning, it is *changed* by learning.
 
-During a training step, the gradient eventually reaches the embedding row that was used, and then the optimizer updates that row:
+The update itself is the plain SGD/Adam step you already know: `W[16] ← W[16] - learningRate × gradient`. So embeddings are not special because they learn *differently*. They are special because their forward operation is a lookup rather than an ordinary arithmetic expression — which is exactly why the loss has to come from somewhere else.
 
-```text
-embedding  →  rest of network  →  loss  →  backward()  →  gradients
-```
+## The loss comes from prediction, not comparison
 
-So the embedding is learned through the same training loop we already built:
+Nothing in training ever asks whether the row for one token is similar to another's. To see where the loss actually comes from, step outside our tokenizer's ids for a moment and use a plain sentence, because we want a case where "what comes next" is obvious to a human reader too.
 
-```text
-forward  →  loss  →  backward  →  gradients  →  optimizer
-```
-
----
-
-# But learned by what?
-
-Not by comparing tokens. Nothing in training ever asks whether the embedding of `cat` is similar to the embedding of `dog`. The embedding is trained because it participates in the **whole prediction task**:
-
-```text
-token ID  →  embedding vector  →  network  →  prediction  →  loss
-                                                              ↓
-     updated embedding  ←  optimizer  ←  gradient  ←  backward()
-```
-
-Suppose the training data contains `"The cat sat"`. We want the model to predict the next token, so the tokenizer converts the text into IDs, the embedding looks them up, and those vectors go through the rest of the network. Eventually the model produces probabilities for the next token:
+Suppose the training data contains `"The cat sat"`. The tokenizer converts it into ids, the embedding looks them up, and those vectors go through the rest of the network. Eventually the model produces probabilities for the next token:
 
 ```text
 sat   0.20
@@ -287,23 +209,9 @@ flew  0.05
 ...
 ```
 
-But the training text tells us what actually came next. The real sentence was `"The cat sat"`, so the correct next token is `sat` — and *now* we can calculate the loss, which for this example is `-log(0.20)`.
+But the training *text* tells us what actually came next. The real sentence was `"The cat sat"`, so the target is `sat` — and *now* we can calculate the loss, `-log(0.20)`.
 
-The loss never asks "is the embedding of cat similar to the embedding of dog?" It asks: **did the entire model make a good prediction?**
-
-<div align="center">
-  <img src="../assets/ch-18/where-the-loss-comes-from.svg" alt="A vertical flow diagram of the very first training step, before anything has been learned. At the top is the sentence The cat sat, which splits into an amber box holding input cat, labelled the word before, and a green box holding target sat, labelled the word that actually followed. An arrow leads down from the input to a row of four red boxes holding the random numbers plus 0.0188, minus 0.0279, minus 0.0136 and plus 0.0074, annotated random numbers, this row has learned nothing at all yet. That feeds a blue box labelled rest of the network, which produces a bar chart headed what the model thinks comes next, with six near-equal bars for cat, dog, car, sat, ran and drove, each about 0.167, the bar for sat outlined in green, annotated every word gets about one sixth, the model has no idea, and that is fine. Below is an amber box reading loss equals minus the natural log of 0.167 equals 1.7913, noted as exactly the loss of a model that knows nothing since the natural log of 6 is 1.7918. A dashed red arrow labelled backward runs back up the right-hand side to the row, and beneath are the gradient that reaches that row, minus 0.1123, plus 0.4184, minus 0.5356 and plus 0.5735, and the row after one optimizer step, plus 0.0688, minus 0.0779, plus 0.0364 and minus 0.0426. A footer reads: nothing compared cat with dog, the only question asked was, did the model predict the next word?" />
-</div>
-
-*Figure 4: one real training step, before anything is learned. The model spreads its guess evenly, and `-ln(0.167) = 1.7913` — which is `ln(6)`, the exact loss of a model that knows nothing.*
-
-Then how does `cat`'s embedding get updated? This is where backpropagation becomes beautiful. The gradient travels back along the same path the forward pass took, and eventually reaches the row corresponding to `cat`. Then the optimizer changes that row. The embedding is learned **indirectly, through the prediction task**.
-
----
-
-# So who provides the labels?
-
-You might object that there is no labelled data here. For language-model training there really is a target, even though it does not look like a traditional labelled dataset such as `image → cat`. The text itself supplies it. A single sentence gives us several training examples:
+Notice where that target came from:
 
 ```text
 input          target
@@ -312,49 +220,21 @@ input          target
 "The cat"      "sat"
 ```
 
-The target is simply **the next token that actually appears in the training text**, so language-model training creates its own labels from the sequence. This is called **self-supervised learning**. Nobody has to hand-label `"The cat" → "sat"`, because the original text already tells us that.
+Nobody hand-labelled `"The cat" → "sat"`. The sentence already said so. This is **self-supervised learning**: language-model training builds its own labels out of the sequence, one per position.
 
----
+<div align="center">
+  <img src="../assets/ch-18/where-the-loss-comes-from.svg" alt="A vertical flow diagram of the very first training step, before anything has been learned. At the top is the sentence The cat sat, which splits into an amber box holding input cat, labelled the word before, and a green box holding target sat, labelled the word that actually followed. An arrow leads down from the input to a row of four red boxes holding the random numbers plus 0.0188, minus 0.0279, minus 0.0136 and plus 0.0074, annotated random numbers, this row has learned nothing at all yet. That feeds a blue box labelled rest of the network, which produces a bar chart headed what the model thinks comes next, with six near-equal bars for cat, dog, car, sat, ran and drove, each about 0.167, the bar for sat outlined in green, annotated every word gets about one sixth, the model has no idea, and that is fine. Below is an amber box reading loss equals minus the natural log of 0.167 equals 1.7913, noted as exactly the loss of a model that knows nothing since the natural log of 6 is 1.7918. A dashed red arrow labelled backward runs back up the right-hand side to the row, and beneath are the gradient that reaches that row, minus 0.1123, plus 0.4184, minus 0.5356 and plus 0.5735, and the row after one optimizer step, plus 0.0688, minus 0.0779, plus 0.0364 and minus 0.0426. A footer reads: nothing compared cat with dog, the only question asked was, did the model predict the next word?" />
+</div>
 
-# Two different training processes
+*Figure 4: one real training step, before anything is learned. The model spreads its guess evenly, and `-ln(0.167) = 1.7913` — which is `ln(6)`, the exact loss of a model that knows nothing.*
 
-It is worth separating the two trainings in this course, because they happen at different stages and learn different things.
+The loss never asks "is the embedding of `cat` similar to the embedding of `dog`?" It asks: **did the entire model make a good prediction?** The gradient then travels back along the same path the forward pass took, and reaches the row for `cat`. The optimizer changes that row. The embedding is learned **indirectly, through the prediction task** — never by being told two tokens are alike.
 
-```text
-BPE training                    Neural-network training
-      ↓                                   ↓
-vocabulary + merge rules        embedding vectors + weights
-```
+One distinction worth keeping straight while we're here: the tokenizer's mapping (`"cat" → 27`) is fixed the moment Chapter 17's BPE training finishes, and never changes again. The embedding's mapping (`27 → vector`) is learned during *this* training, and keeps changing for as long as the model trains. Two different trainings, learning two different things, at two different stages.
 
-The tokenizer's mapping, `"cat" → 27`, is fixed once BPE training finishes in Chapter 17 and never changes again. The embedding's mapping, `27 → vector`, is learned during neural-network training and keeps changing for as long as the model trains.
+## Which rows actually move
 
----
-
-# Watch one row learn
-
-Suppose the input contains token 16. Forward:
-
-```text
-16
- ↓
-W[16]
- ↓
-[0.03, -0.01, 0.02, 0.01]
-```
-
-After backpropagation, suppose that row receives `[-0.2, 0.1, 0.3, -0.1]`. Then the optimizer performs the same kind of update it performs on every other parameter:
-
-```text
-W[16]  ←  W[16] - learningRate × gradient
-```
-
-So embeddings are not special because they learn differently. They are special because their forward operation is a lookup rather than an ordinary arithmetic expression.
-
----
-
-# What happens to rows we didn't use?
-
-Suppose this batch contains `[16, 4, 22, 11]`. Only rows 16, 4, 22 and 11 were looked up. The other vocabulary rows did not participate in this forward pass, so they receive no gradient from this batch. Conceptually:
+Back to our own vocabulary. Suppose a batch contains `[16, 4, 22, 11]` — only rows 16, 4, 22 and 11 were looked up. Every other row in the table did not participate in this forward pass, so it receives no gradient from this batch:
 
 ```text
 row 4   ← gradient
@@ -366,31 +246,13 @@ other rows
         ← no gradient from this batch
 ```
 
-This is one of the reasons the embedding backward pass is different from an ordinary matrix operation.
-
----
-
-# What if the same token appears twice?
-
-Consider `[16, 4, 16, 11]`. Token 16 was used twice, so its row receives two gradient contributions:
-
-```text
-gradient from position 1
-        +
-gradient from position 3
-        ↓
-      W[16].grad
-```
-
-We must add them — `W[16].grad += gradient1` then `W[16].grad += gradient2` — not overwrite one with the other. This is a **scatter-add**.
+Now suppose `low` appears twice in a batch, `[16, 4, 16, 11]`. Row 16 is looked up at **two** positions, so it collects two gradient contributions, and they must be **added** — `weight.grad[16] += gradient1`, then `+= gradient2` — never overwritten with just the last one. This is a **scatter-add**.
 
 <div align="center">
   <img src="../assets/ch-18/scatter-add.svg" alt="A four-frame animation of the embedding backward pass for ids 2, 5 and 2 on a six-row, three-column gradient table with an upstream gradient of all ones. The first frame is headed before backward, weight dot grad is all zeros, and shows all six rows holding 0.00 in faint grey. The second frame is headed output position 0 came from id 2, add one one one into row 2, and row 2 turns red holding 1.00 1.00 1.00 marked used once. The third frame is headed output position 1 came from id 5 and row 5 turns red holding 1.00 1.00 1.00 while row 2 stays amber. The fourth frame is headed output position 2 came from id 2 again and row 2 turns red holding 2.00 2.00 2.00 marked used twice so the two gradients add. Rows 0, 1, 3 and 4 stay grey at 0.00 throughout, marked never looked up, stays zero. A footer reads: a row nobody looked up gets no gradient at all so the optimizer leaves it alone, and this is why the backward pass is a scatter-add and not a scatter-assign." />
 </div>
 
-*Figure 5: row 2 is looked up twice and ends at 2.00, while untouched rows stay at zero.*
-
-The useful mental picture is:
+*Figure 5: a small demo table, six rows, so every number in the animation can be checked by hand. Row 2 is looked up twice and ends at 2.00, while untouched rows stay at zero.*
 
 ```text
 forward:                    backward:
@@ -400,11 +262,9 @@ ID                          gradient
 gather a row                scatter-add into that row
 ```
 
----
+## Why this makes similar tokens end up similar
 
-# Why does this create similarity?
-
-This is the interesting part about learned embeddings. At the beginning, there is no useful relationship between the rows — `cat`, `dog` and `zebra` are all just random vectors, and the model knows nothing about their meanings. Nobody tells it that `cat ≈ dog`.
+Return to `cat` and `dog` from a moment ago. At the very start there is no useful relationship between their rows — both are just random vectors, and the model knows nothing about their meanings. Nobody tells it `cat ≈ dog`.
 
 Now suppose that across a huge dataset:
 
@@ -442,7 +302,7 @@ Implement the embedding layer in [`src/nn/embedding.ts`](../../src/nn/embedding.
 
 # The backward pass
 
-The forward pass was easy: ID → row. The backward pass must answer: which row produced this output? The answer is already in the input IDs — but it is worth deriving rather than asserting, because every property we claimed earlier falls out of a single line of algebra.
+Earlier, in "Which rows actually move," we saw this by example: unused rows stay at zero, a repeated id's contributions add. It is worth deriving where that rule comes from, because every property we claimed there falls out of a single line of algebra.
 
 ## Write the forward pass down as an equation
 
@@ -531,15 +391,11 @@ weight.grad[16] += gradient
 
 If the same ID occurs again, its gradients are added to the same row. Rows that were never used remain unchanged by this batch. This is the only genuinely new autograd pattern in this chapter.
 
+---
+
 # A note about integer IDs
 
 Our `Tensor` stores values in a `Float64Array`, so an ID such as 16 arrives as a JavaScript number, not as a special integer tensor type. For lookup, treat it as an index and convert it appropriately before accessing the table. The important point is simply that token IDs are discrete labels even though our tensor storage uses floating-point numbers.
-
----
-
-# Build checklist
-
-Implement `constructor(vocabSize, dModel)`, `forward(ids)` and `parameters()`, and make sure the backward pass routes each gradient to the selected row and adds gradients when a row is used more than once.
 
 ---
 
@@ -565,27 +421,27 @@ A numerical gradient check should also agree with the analytic backward pass.
 
 # Checkpoint
 
-Make sure these ideas are clear:
+You should now be able to answer:
 
 **Why can't we feed token IDs directly to the model?** Because IDs are labels, not meaningful numerical quantities.
 
 **Why did we try one-hot?** It removes the fake numerical ordering.
 
-**Why isn't one-hot our final representation?** It is large and gives every token an equally separate representation.
+**Why isn't one-hot our final representation?** Every pair of one-hot vectors is equally far apart, so it cannot express that some tokens are more alike than others.
 
-**What is an embedding?** A learned vector associated with each token ID.
+**Why does multiplying by a one-hot vector amount to a lookup?** Every row but one gets multiplied by zero, so the result is just the surviving row — which means the multiply itself is unnecessary.
 
-**What is dModel?** The number of values used to represent one token.
+**What is an embedding?** A learned vector associated with each token ID, stored as one row of a `[vocabSize, dModel]` table.
+
+**What is `dModel`, and how is it different from `vocabSize`?** `dModel` is how many numbers represent one token, chosen by the model designer. `vocabSize` is how many distinct tokens exist, chosen by BPE.
 
 **What does `[batch, seq, dModel]` mean?** Examples × token positions × numbers per token.
-
-**How does an embedding learn?** The rows used by the batch receive gradients and are updated by the optimizer.
 
 **If the vectors are learned, what is in the table before training?** Random numbers. The table is created by the constructor and changed by training, not built by it.
 
 **Where does the loss come from, when nobody labelled the tokens?** From the prediction task. The target is the next token that actually appears in the training text, which the text supplies for free.
 
-**What happens when a token appears twice?** Both gradient contributions are added to the same row.
+**What happens when a token appears twice in a batch?** Both gradient contributions are added to the same row, not overwritten.
 
 ---
 
