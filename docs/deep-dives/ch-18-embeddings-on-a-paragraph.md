@@ -4,27 +4,69 @@
 >
 > Run it: `bun run exercises/deep-dive-embedding-paragraph.ts`
 
-Chapter 18 finished with a six-word table converging on a corpus built to make it converge. `cat` and `dog` were followed by the same two words, `car` was not, and after four hundred steps the two rows were nearly identical. That is a demonstration, not a result — the corpus was designed so the answer would appear.
+Chapter 18 trained a table on six words, chosen so that two of them — `cat` and `dog` — were always followed by the same two words. After four hundred steps, their rows in the table were nearly identical. That was worth seeing, but it was a demonstration: the corpus was built specifically to make it happen.
 
-This runs the same machinery on ordinary prose and asks a harder question: **does structure appear when nobody arranged for it to?** The corpus is a 240-word paragraph, the table is 87 rows of 16 numbers, and everything here is measured rather than admired. Two of the things I expected to find turned out not to be true, and those are the interesting parts.
+This deep dive asks the harder question. Take an ordinary paragraph — nobody wrote it to prove anything — and train the same kind of table on it. Does any structure show up, or was Chapter 18's result only possible because the corpus was rigged?
+
+Here is the paragraph. Read it once, the way you would read any paragraph:
+
+```text
+The dog sleeps in the garden every afternoon. The cat sleeps on the warm wall
+beside it. A bird sleeps in the tall tree above them both. In the morning the
+dog runs across the field, and the cat runs along the fence, while the bird
+flies over the river. The dog eats bread from the table. The cat eats fish
+from a bowl. The bird eats seeds from the ground. At night the dog is quiet,
+the cat is quiet, and the bird is quiet too.
+
+The red car drives along the road past the garden. A blue bus drives through
+the town every hour. The old train drives beside the river and over the
+bridge. The car carries two people to the city. The bus carries many people
+to the town. The train carries goods to the harbour. The car is fast, the bus
+is slow, and the train is very fast. The driver stops the car near the wall.
+The driver stops the bus near the tree. The driver stops the train near the
+bridge.
+
+The child watches the dog and the cat from the window. The child watches the
+car and the bus from the door. The child likes the bird and the train best of
+all, because the bird sings and the train sounds like thunder. Every evening
+the child walks home along the road, past the garden, over the bridge, and
+beside the river.
+```
+
+Notice what it does *not* do. It never says a dog is an animal, or that a car is a vehicle, or that a dog and a cat have anything in common. There is no label anywhere in this text. A human reader groups `dog`, `cat` and `bird` together anyway, because sentences about animals share a certain shape. The question this deep dive asks is whether an embedding table — which reads the paragraph one word at a time and has no idea what a dog is — ends up making the same grouping, purely from which words sit near which.
+
+---
+
+## Words we'll use here
+
+| word | meaning |
+|---|---|
+| **skip-gram** | the training task: for every word in the text, try to predict the words sitting near it |
+| **window** | how many words on either side count as "near" — a window of 2 means two words before and two after |
+| **cosine similarity** | one number describing how alike two rows of the table are, ignoring their size — 1 means pointing the same way, 0 means unrelated, −1 means pointing opposite ways |
+| **PCA** | short for principal component analysis: a way to flatten many numbers per word down to two, so the table can be drawn on a page |
+
+Only the first two are needed to understand the training itself. The other two show up later, once the table is trained and we want to look at what it learned.
 
 ---
 
 ## The corpus, and the two decisions before any training
 
-The paragraph is three short scenes: some animals in a garden, some vehicles on a road, and a child watching both. Animals get their own verbs (`sleeps`, `runs`, `eats`), vehicles get theirs (`drives`, `carries`, `stops`), and the scenery — `garden`, `road`, `river`, `bridge` — is shared between them. **Nothing in the text says which words are animals.** There is no list, no tag, no category. If the table ends up separating them, it did so from word order alone.
+The paragraph above is three short scenes: some animals in a garden, some vehicles on a road, and a child watching both. Animals get their own verbs (`sleeps`, `runs`, `eats`), vehicles get theirs (`drives`, `carries`, `stops`), and the scenery — `garden`, `road`, `river`, `bridge` — is shared between them.
 
-**Decision one: words, not BPE.** Chapter 17 built a byte-pair tokenizer and this deliberately does not use it. The question here is what a *word's* row learns, and BPE would split `carries` into pieces whose neighbour lists mean nothing to a reader. A real model uses BPE. This is a microscope, not a model.
+**Decision one: words, not BPE.** Chapter 17 built a byte-pair tokenizer, and this deliberately does not use it. The question here is what a *word's* row learns, and BPE would split `carries` into pieces whose neighbour lists mean nothing to a reader. A real model uses BPE. This is a microscope, not a model.
 
-**Decision two: skip-gram.** The training task is the one word2vec used — for each word, predict the words around it:
+**Decision two: skip-gram, with a window of 2.** Take the second sentence above — `"The cat sleeps on the warm wall"` — and centre on the word `sleeps`:
 
 ```text
-  ... the cat sleeps on the ...
+  ... The cat sleeps on the warm ...
 
-  centre "sleeps"  →  targets "the", "cat", "on", "the"
+  centre "sleeps"  →  nearby words "the", "cat", "on", "the"
 ```
 
-A window of ±2 over 240 words gives **954 (centre, context) pairs**. That is the entire supervision. There is no similarity term anywhere in the loss, no notion of a category, nothing that mentions `cat` and `dog` in the same breath. The model is `Embedding(87, 16) → Linear(16, 87) → cross-entropy`, which is 1,392 numbers in the table and 1,479 in the head.
+Two words before, two words after — that is the whole window. Do this for every word in the paragraph and the result is **954 (centre, nearby-word) pairs**. That is the entire supervision. Nobody writes down that `cat` and `dog` are similar; the pairs only ever record which word sat next to which.
+
+The model that learns from these pairs is `Embedding(87, 16) → Linear(16, 87) → cross-entropy`: look up the centre word's row, project it back out to a guess over the whole 87-word vocabulary, and score that guess against which word was actually there. 1,392 numbers in the table, 1,479 in the head.
 
 ---
 
@@ -49,7 +91,7 @@ It learns. Starting exactly at the uniform-guess line and falling to 2.377 means
 
 This is the first thing worth being honest about. **The individual neighbour lists are mostly junk.** `dog`'s closest word is `field`, because the paragraph says "the dog runs across the field" exactly once. `cat`'s is `fence`. `train`'s is `red`, a word that describes the car. These are co-occurrence accidents, not meaning — with 240 words, a single sentence is enough to dominate a row.
 
-But look past the top-1 entries and something survives: `bird` finds `dog`, `car` finds `bus`, `bus` finds `car`. So measure it properly, over the whole group rather than one lucky pair:
+But look past the top-1 entries and something survives: `bird` finds `dog`, `car` finds `bus`, `bus` finds `car`. So measure it properly, over the whole group rather than one lucky pair. Remember what these numbers mean: a cosine of 1 would mean two rows point in exactly the same direction, 0 means they have nothing in common, and a negative number means they point opposite ways.
 
 ```text
   mean cosine within animals    0.490
@@ -59,7 +101,7 @@ But look past the top-1 entries and something survives: `bird` finds `dog`, `car
   gap                           0.330
 ```
 
-Animals really are closer to animals than to vehicles. That gap is the actual result, and it is not an artifact of one run — see the last section.
+0.49 is nowhere near "identical" — Chapter 18's rigged example reached 0.9998 — but it is a long way from 0.16, which is what animals score against vehicles. Animals really are closer to animals than to vehicles. That gap is the actual result, and it is not an artifact of one run — see the last section.
 
 ---
 
@@ -71,9 +113,9 @@ Animals really are closer to animals than to vehicles. That gap is the actual re
 
 *Figure 1: one word is a quarter of the corpus.*
 
-`the` occurs **63 times in 240 words**. It is in almost every window, which means it is a context for almost every centre word — and a context that appears everywhere carries no information about *which* word is at the centre. Predicting `the` correctly is easy and tells the model nothing.
+`the` occurs **63 times in 240 words**. It is in almost every window, which means it is a nearby word for almost every centre word — and a word that appears everywhere carries no information about *which* word is at the centre. Predicting `the` correctly is easy and tells the model nothing.
 
-It still takes a quarter of the gradient. Worse, because `the` sits in everyone's context, every pair of words in the vocabulary shares a context, and that shared context gives every pair a small positive similarity for free. This is exactly the problem word2vec addresses by subsampling frequent words. Here one word does nearly all the damage, so the fix is unusually blunt: refuse to train on it.
+It still takes a quarter of the gradient. Worse, because `the` sits in everyone's window, every pair of words in the vocabulary shares a neighbour, and that shared neighbour gives every pair a small positive similarity for free. This is exactly the problem word2vec addresses by subsampling frequent words. Here one word does nearly all the damage, so the fix is unusually blunt: refuse to train on it.
 
 ---
 
@@ -105,7 +147,9 @@ That is a more interesting result than the one I went looking for, and it is the
 
 ## The table, flattened
 
-Sixteen numbers per word cannot be drawn, so the exercise reduces them to two by principal component analysis — implemented with power iteration, in about twenty lines, no libraries. Multiply a random direction by the covariance matrix over and over and it converges on the direction the data varies along most; subtract that component out and repeat for the second.
+Each word's row has sixteen numbers, and there is no way to draw sixteen dimensions on a page. So flatten it: find the two directions, out of those sixteen, along which the words spread out the most, and draw only those two.
+
+That flattening is what **PCA** does, and the way this exercise computes it — **power iteration** — is worth seeing once, because it needs no library. Multiply a random direction by how spread-out the data is along it, over and over, and it converges on the single direction with the most spread. Subtract that direction back out and repeat, and the result is a second direction, perpendicular to the first, carrying whatever spread is left. Two directions, about twenty lines of code, no linear-algebra library anywhere in this course.
 
 <div align="center">
   <img src="../assets/deep-dives/paragraph-map.svg" alt="A scatter plot of all 87 vocabulary words placed by their first two principal components. Most words are small faint grey circles. Three green circles labelled dog, cat and bird sit together in one region of the plot, and three red circles labelled car, bus and train sit apart from them in another. A legend marks animals in green, vehicles in red, and the other 81 words in grey, and the corner notes within minus across equals 0.23." />
