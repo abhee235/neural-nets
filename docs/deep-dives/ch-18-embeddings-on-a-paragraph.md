@@ -66,7 +66,37 @@ The paragraph above is three short scenes: some animals in a garden, some vehicl
 
 Two words before, two words after — that is the whole window. Do this for every word in the paragraph and the result is **954 (centre, nearby-word) pairs**. That is the entire supervision. Nobody writes down that `cat` and `dog` are similar; the pairs only ever record which word sat next to which.
 
-The model that learns from these pairs is `Embedding(87, 16) → Linear(16, 87) → cross-entropy`: look up the centre word's row, project it back out to a guess over the whole 87-word vocabulary, and score that guess against which word was actually there. 1,392 numbers in the table, 1,479 in the head.
+### Where 87 comes from
+
+87 is not a number anyone chose. It is a count: lowercase every word in the paragraph above, strip the punctuation, and keep each distinct spelling once — exactly what Chapter 16's `buildVocab` did with `"hello world"`, just on a longer text. Run that over the paragraph and 87 distinct words come out the other end. You can check it yourself: count `the`, `dog`, `cat`, `bird`, `car`, `bus`, `train`, `garden`, `road`, `river`, `bridge`, and so on through every spelling that appears — or run the exercise, whose first printed line is `240 words, 87 distinct`.
+
+That count becomes the model's `vocabSize`. Whatever the paragraph happens to contain, the model has to have exactly one row, and later exactly one output slot, for each distinct word in it — no more, no fewer.
+
+### Why the model has two layers pointing in opposite directions
+
+A single word has to travel through two shape changes before it can be scored, and the two layers exist for two different jobs:
+
+```text
+"cat"
+  ↓  tokenize() already assigned this word an id, one of the 87
+id 12                                    ← ONE number: a label, not a meaning
+  ↓  Embedding(87, 16) — look up row 12 of an [87, 16] table
+[ 16 numbers ]                           ← the row Chapter 18 calls this word's vector
+  ↓  Linear(16, 87) — turn those 16 numbers into a score for EVERY word
+[ 87 numbers ]                           ← one score per vocabulary word: "is this the neighbour?"
+  ↓  softmax + cross-entropy
+a probability for every one of the 87 words, compared against which one really was there
+```
+
+`Embedding(87, 16)` takes a single id and hands back 16 numbers — exactly the lookup Chapter 18 built, with `vocabSize = 87` and `dModel = 16` (16 is simply the size chosen for this exercise; the "What this does not show" section further down asks whether that choice was even reasonable). `Linear(16, 87)` then does the *reverse* shape change: it takes those 16 numbers and turns them into 87 numbers, one for every word the model could possibly guess next. It has to end at 87, not start there, because the question being asked is "given what I know about the centre word, how likely is each of the 87 possible neighbours?" — and there is no way to ask that question with fewer than 87 answers to choose from.
+
+So the two layers are not doing the same job twice. The embedding answers *what does this word look like*; the head answers *given that, what word is probably nearby*.
+
+### What the two parameter counts actually count
+
+`Embedding(87, 16)` is a table with 87 rows and 16 numbers per row — nothing more than `87 × 16 = 1,392` numbers, one full row per vocabulary word.
+
+`Linear(16, 87)`, by Chapter 13's construction, is a weight matrix of shape `[outputDim, inputDim] = [87, 16]` — another `87 × 16 = 1,392` numbers, one weight connecting every one of the 16 incoming numbers to every one of the 87 possible output words — plus one **bias** number for each of the 87 outputs, `87` more. `1,392 + 87 = 1,479` — the "in the head" figure.
 
 ---
 
