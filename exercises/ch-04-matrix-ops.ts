@@ -8,8 +8,8 @@
  * Every QKV projection, every attention score, every FFN linear step is matMul.
  */
 import { matMul, transpose, reshape, flatten, squeeze, unsqueeze } from "../src/tensor/linalg.ts";
-import { createTensor, eye, randn } from "../src/tensor/creation.ts";
-import { toString } from "../src/tensor/types.ts";
+import { eye, randn } from "../src/tensor/creation.ts";
+import { createTensor, toString } from "../src/tensor/types.ts";
 
 // ─── E1: matMul correctness ──────────────────────────────────────────────────
 // A (2×3) @ B (3×2) → C (2×2)
@@ -37,8 +37,9 @@ console.log("Kᵀ shape :", Kt.shape);   // [3, 2]
 console.log("Kᵀ:\n" + toString(Kt));
 
 // ─── E4: reshape + flatten ───────────────────────────────────────────────────
-// After multi-head attention, we concat heads:
-// [batch, numHeads, seqLen, dHead] → [batch, seqLen, dModel]
+// After multi-head attention, we merge the heads back:
+// [batch, numHeads, seqLen, dHead] → transpose → [batch, seqLen, numHeads, dHead] → reshape → [batch, seqLen, dModel]
+// (the transpose first: a reshape alone would mix tokens together)
 const x = createTensor(Array.from({length: 24}, (_, i) => i), [2, 3, 4]);
 const flat = flatten(x);
 console.log("\nflatten [2,3,4]:", flat.shape, " expected: [24]");
@@ -49,7 +50,7 @@ console.log("reshape → [6,4]:", r.shape, " expected: [6,4]");
 // ─── E5: squeeze / unsqueeze ─────────────────────────────────────────────────
 // Needed constantly to add/remove batch dimensions.
 const v = createTensor([1, 2, 3], [1, 3]);
-const sq = squeeze(v);
+const sq = squeeze(v, 0);
 console.log("\nsqueeze [1,3]:", sq.shape, " expected: [3]");
 const us = unsqueeze(sq, 0);
 console.log("unsqueeze [3] at dim 0:", us.shape, " expected: [1,3]");

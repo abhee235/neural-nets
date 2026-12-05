@@ -14,14 +14,14 @@ By the end of this chapter you will be able to **hand-trace every matrix operati
 Attention(Q, K, V) = softmax( Q @ Kᵀ / √d_k ) @ V
 ```
 
-That single line hides six distinct tensor operations — projections, a transpose, a batched multiply, a scale, a softmax, and a final aggregation. You will implement every primitive that makes it work and know exactly what shape each one produces and why.
+That line, together with the projections that produce Q, K and V just before it, hides six distinct tensor operations — projections, a transpose, a batched multiply, a scale, a softmax, and a final aggregation. You will implement every primitive that makes it work and know exactly what shape each one produces and why.
 
 To get there you will:
 
 - **Implement** `matMul` as a triple loop and read `C[i,j]` as a dot product — the core operation behind every linear layer and attention score
 - **Implement** batched `matMul` to handle the `[batch, seq, seq]` attention weight tensor that emerges when you process a full sequence at once
 - **Implement** `transpose` to flip `[seq, d_k] → [d_k, seq]` — the step that makes `Q @ Kᵀ` legal
-- **Implement** `reshape`, `flatten`, `squeeze`, `unsqueeze` — the shape surgery that splits one big `[seq, d_model]` tensor into `numHeads` separate `[seq, d_k]` heads
+- **Implement** `reshape`, `flatten`, `squeeze`, `unsqueeze` — the shape surgery that, together with `transpose`, splits one big `[seq, d_model]` tensor into `numHeads` separate `[seq, d_k]` heads (reshape to `[seq, numHeads, d_k]`, then transpose to `[numHeads, seq, d_k]`)
 - **Implement** `concat` and `stack` to merge those heads back together after each attends independently
 
 ---
@@ -72,14 +72,14 @@ Every cell of the result is one dot product. The entire 4×5 score table comes f
 
 This question is worth a dedicated stop. There are several ways you could imagine combining two matrices. Here is why only row × column works:
 
-| Attempt | What you'd compute | Why it fails |
+| Attempt | What you'd compute | What goes wrong |
 |---|---|---|
-| **row × column** ✓ | All features of one user vs all features of one song | Gives one scalar — a meaningful compatibility score |
-| row × row | User features vs user features | You'd compare users to users, not users to songs. Also gives a vector of 3 values, not a single score |
-| column × column | Genre scores of Users vs genre scores of Songs | Compares genres, not user-song pairs. And they may have different lengths |
-| elementwise (A * B) | Only works if shapes are equal. No summation | Gives a vector, not a scalar — you still can't compare full profiles |
+| **row × column** ✓ | One user's whole profile against one song's whole profile | Nothing — one number, a compatibility score |
+| row of Users × row of Users | One user's profile against another user's | A real number, but an answer to the wrong question: how alike two users are, not how much a user likes a song |
+| column × column | One genre across all users against one genre across all songs | Compares genres, not user–song pairs — and the lengths differ (4 users, 5 songs) |
+| elementwise (A * B) | Each number times the number in the same place | Needs matching (or broadcastable, Ch 03) shapes and adds nothing up: a table of products, not one score per pair |
 
-The fundamental requirement is: **to measure how well two complete profiles align, you need a single number that combines all their features together**. The dot product (multiply each pair, sum everything) is exactly that number. And row × column is the only arrangement where one matrix holds complete "input profiles" as rows and the other holds complete "output profiles" as columns.
+The fundamental requirement is: **to measure how well two complete profiles align, you need a single number that combines all their features together**. The dot product (multiply each pair, sum everything) is exactly that number. `matMul` takes it between a row of A and a column of B, so it expects the shared feature axis to be the **last axis of A and the first axis of B**. If your second table is stored one item per row — songs as `[5 × 3]` — the dot products you want are row × row: transpose it first. That is exactly what attention does with `Q @ Kᵀ`: every query row against every key row.
 
 ---
 
@@ -89,9 +89,9 @@ The fundamental requirement is: **to measure how well two complete profiles alig
 Users  [4 × 3]  ×  Songs  [5 × 3]   ← WRONG: inner dims are 3 and 5
 ```
 
-User 0's row has 3 genre values. Song 0's row also has 3 genre values. But if you tried to pair them as row × row, you'd be multiplying genre slot 1 of the user with genre slot 1 of the song — that part works. But the shape says there are 5 song rows and 3 user columns. The 4th and 5th song rows have no corresponding user column to multiply with. **The feature spaces don't align.** The sum is undefined.
+`matMul` pairs a row of A with a column of B. User 0's row has 3 numbers, one per genre — but a column of this Songs table has 5 numbers, one per song. Two of them have no partner, so the sum is undefined. **The data is fine; it is just stored one song per row.** Transpose it to `[3 × 5]` and every pair lines up.
 
-The rigid rule — inner dims must match — is not an arbitrary mathematical quirk. It's a guarantee that feature slot $k$ in A is the **same kind of thing** as feature slot $k$ in B. If they don't match, you're summing apples and oranges.
+The rigid rule — inner dims must match — is not an arbitrary mathematical quirk: it makes the two lists line up position by position. What it cannot check is that position $k$ **means the same thing** in both (genre $k$ in A and genre $k$ in B). Matching sizes are necessary, not sufficient — keeping the meanings aligned is your job, and Ch 23's head split is where getting it wrong runs without any error.
 
 ---
 
@@ -99,10 +99,10 @@ The rigid rule — inner dims must match — is not an arbitrary mathematical qu
 
 In a neural network's **linear layer** (Ch 13):
 - A = `input` tensor `[batch, features_in]` — each row is one data point's features
-- B = `weights` matrix `[features_in, features_out]` — each column is one output neuron's weights
-- C = `matMul(A, B)` → `[batch, features_out]` — each cell is "how much does data point i activate neuron j"
+- W = `weights` matrix `[features_out, features_in]` — **each row** is one output neuron's weights (the convention Ch 13's `Linear` uses, and PyTorch's)
+- C = `matMul(A, transpose(W))` → `[batch, features_out]` — each cell is "how much does data point i activate neuron j"
 
-It is the same dot-product-as-compatibility-score idea, scaled up to millions of parameters. This single function call is what makes neurons "fire": they compute their weighted sum of inputs.
+It is the same dot-product-as-compatibility-score idea, scaled up to millions of parameters: each data point's row against each neuron's row. Because the weights are stored one row per neuron, the layer needs `transpose` before `matMul` — the same move as the songs stored one per row below, and as `Q @ Kᵀ` in attention. This single call is what makes neurons "fire": they compute their weighted sum of inputs.
 
 ---
 
@@ -192,7 +192,7 @@ C[1,0]: row 1 of A = [3,4],  col 0 of B = [7,10]  → 3×7 + 4×10 = 61
 
 Notice the pattern: as `j` increases (moving across columns of B), the **row stays the same** and only the column changes. As `i` increases, a new row of A is used. This is the three-loop structure:
 
-```typescript
+```text
 for i in 0..M       // which row of A (and row of C)
   for j in 0..N     // which col of B (and col of C)
     for k in 0..K   // step through the shared inner dimension
@@ -211,7 +211,7 @@ matMul(A, B);
 
 **Implementation note:** three nested loops — `i` over rows of A, `j` over columns of B, `k` over the shared inner dim. The flat offsets are `i*K+k` for A and `k*N+j` for B.
 
-> **Why this matters for transformers:** In Ch 22 (self-attention), the query–key score matrix is `matMulBatch(Q, transpose(K))`. In Ch 13 (linear layer), the forward pass is `matMul(input, weights)`. The user–song example from the Intuition section maps exactly: users=inputs, songs=weight vectors, scores=activations.
+> **Why this matters for transformers:** In Ch 22 (self-attention), the query–key score matrix is `matMulBatch(Q, transpose(K, [0, 2, 1]))` (with no axes, `transpose` reverses all three). In Ch 13 (linear layer), the forward pass is `matMul(input, transpose(W))`, with W stored one row per output neuron. The user–song example from the Intuition section maps exactly: users=inputs, songs=weight vectors, scores=activations.
 
 ### 2. Batched Matrix Multiplication — `matMulBatch`
 
@@ -249,7 +249,7 @@ $$\Large \boxed{A^T[i,j] = A[j,i]}$$
   <img src="../assets/ch-04/transpose-animation.svg" alt="Transpose animation showing rows of A becoming columns of Aᵀ, with flat-memory strips proving that the row-major storage order is rewritten (A.data ≠ Aᵀ.data)." />
 </p>
 
-> The two strips at the bottom are the key: `A.data = [1,2,3,4,5,6]` and `Aᵀ.data = [1,4,2,5,3,6]`. Same numbers, different order. Transpose is **not free** — the storage has to be rewritten so the new row-major view comes out right. (Contrast this with `reshape` below, where the storage stays put.)
+> The two strips at the bottom are the key: `A.data = [1,2,3,4,5,6]` and `Aᵀ.data = [1,4,2,5,3,6]`. Same numbers, different order. In our library transpose is **not free** — every tensor is kept in plain row-major order, so the storage has to be rewritten. (Contrast this with `reshape` below, where the order stays put. NumPy and PyTorch avoid the copy: their transpose returns a *view* with the strides swapped, and copies only later, if something needs the data contiguous.)
 
 For N-D tensors, an optional `axes` argument specifies a permutation. `transpose(t, [0, 2, 1])` on a `[B, M, N]` tensor produces `[B, N, M]` — it keeps axis 0 (batch) fixed and swaps axes 1 and 2.
 
@@ -264,7 +264,7 @@ transpose(A);
 
 **Implementation note:** the new shape is the old shape with axes reordered per `axes` (default: reversed). For each output position, compute its multi-axis index in the new shape, permute those indices back to the original axis order, then read from the input using `flatIndex`.
 
-> **Why this matters for transformers:** `QK^T` in attention is `matMul(Q, transpose(K))`. K has shape `[batch, seq, dHead]`; after `transpose(K, [0, 2, 1])` it becomes `[batch, dHead, seq]`, which is exactly what `matMulBatch` needs.
+> **Why this matters for transformers:** for one sequence, `QK^T` in attention is `matMul(Q, transpose(K))`. With a batch, K has shape `[batch, seq, dHead]`; after `transpose(K, [0, 2, 1])` it becomes `[batch, dHead, seq]`, which is exactly what `matMulBatch` needs.
 
 ### 4. Reshape and Flatten
 
@@ -279,7 +279,7 @@ $$\Large \boxed{\prod \text{oldShape} = \prod \text{newShape}}$$
   <img src="../assets/ch-04/reshape-animation.svg" alt="Reshape animation: the same 6 elements morph between shapes [2×3], [3×2], [6], and [-1, 2] (inferred) while the flat memory strip below stays unchanged." />
 </p>
 
-> Watch the grid above morph between three shapes while the orange strip below never moves. That strip is the truth — the `Float64Array` in memory. Everything above it is just an interpretation. Reshape never copies; it only rewrites the shape descriptor.
+> Watch the grid above morph between three shapes while the orange strip below never moves. That strip is the truth — the `Float64Array` in memory. Everything above it is just an interpretation. Reshape never **reorders**: the flat order stays exactly as it is, and only the shape descriptor changes. (Our `reshape` still copies the array, so that changing one tensor can never change the other; NumPy and PyTorch share the buffer.)
 
 A `-1` in `newShape` means "infer this dimension from the others."
 
@@ -358,13 +358,13 @@ stack([a, b], 1);           // → shape [3,2]: [[1,4],[2,5],[3,6]]
 
 **Implementation note for stack:** `unsqueeze` each tensor at `axis` to insert the new dimension, then `concat` them. This reduces `stack` to one `unsqueeze` call per tensor plus one `concat` call.
 
-> **Why this matters for transformers:** Multi-head attention (Ch 23) splits Q/K/V into heads with `reshape`, processes each head, then `concat`s the head outputs along the last axis. `stack` is used when building batches from individual sequences.
+> **Why this matters for transformers:** Multi-head attention (Ch 23) splits Q/K/V into heads with `reshape` **then** `transpose` — `[batch, seq, d_model]` → `[batch, seq, H, d_k]` → `[batch, H, seq, d_k]` — processes each head, then merges them back the other way round (transpose, then reshape), which is the same as `concat`-ing the per-head outputs along the last axis. A `reshape` straight to `[batch, H, seq, d_k]` runs without any error and mixes tokens together. `stack` is used when building batches from individual sequences.
 
 ### Where you will see these operations again
 
 | Operation | Where it shows up next | Why that chapter needs it |
 |---|---|---|
-| `matMul` | **Ch 13** (Linear layer) | forward pass: `output = matMul(input, weights)` |
+| `matMul` | **Ch 13** (Linear layer) | forward pass: `output = matMul(input, transpose(W))` (W is `[features_out, features_in]`) |
 | `matMulBatch` | **Ch 22** (Self-attention) | `QK^T` score matrix across a batch |
 | `transpose` | **Ch 22** (Self-attention) | flip K from `[B, seq, d]` to `[B, d, seq]` |
 | `reshape` | **Ch 23** (Multi-head attention) | split/merge head dimension |
@@ -419,7 +419,7 @@ transpose(A);        // [[1,4],[2,5],[3,6]] — swaps row/col
 
 **4. squeeze on the wrong axis**
 
-`squeeze(t, axis)` throws (or silently does nothing) if `t.shape[axis] !== 1`. Always check the actual shape before squeezing.
+Our `squeeze(t, axis)` throws if `t.shape[axis] !== 1`, as NumPy and TensorFlow do. (PyTorch silently returns the tensor unchanged instead — a quieter way to get a shape bug.) Always check the actual shape before squeezing.
 
 **5. Using -1 in reshape more than once**
 
