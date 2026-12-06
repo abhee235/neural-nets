@@ -1,0 +1,233 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 360" width="720" height="360">
+  <rect width="720" height="360" fill="#faf7f0" rx="12"/>
+  <text x="360" y="26" text-anchor="middle" font-family="monospace" font-size="11" font-weight="600" fill="#8b7355">backward: each output row adds its gradient back into the row it came from</text>
+  <text x="360" y="44" text-anchor="middle" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">ids [2, 5, 2] on a [6, 3] table, upstream gradient all ones &#8212; id 2 is looked up twice</text>
+<g opacity="1">
+  <animate attributeName="opacity" values="1;0;0;0;1" keyTimes="0.0000;0.2500;0.5000;0.7500;1.0000" calcMode="discrete" dur="9.6s" repeatCount="indefinite"/>
+  <text x="360" y="72" text-anchor="middle" font-family="monospace" font-size="10.5" font-weight="700" fill="#5a4220">before backward &#8212; weight.grad is all zeros</text>
+  <rect x="266" y="96" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="115.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">0</text>
+  <rect x="300" y="96" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="115.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="96" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="115.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="96" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="115.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="266" y="131" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="150.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">1</text>
+  <rect x="300" y="131" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="150.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="131" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="150.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="131" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="150.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="266" y="166" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="185.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">2</text>
+  <rect x="300" y="166" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="185.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="166" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="185.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="166" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="185.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="266" y="201" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="220.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">3</text>
+  <rect x="300" y="201" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="220.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="201" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="220.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="201" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="220.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="266" y="236" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="255.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">4</text>
+  <rect x="300" y="236" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="255.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="236" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="255.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="236" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="255.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="266" y="271" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="290.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">5</text>
+  <rect x="300" y="271" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="290.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="271" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="290.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="271" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="290.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+</g>
+<g opacity="0">
+  <animate attributeName="opacity" values="0;1;0;0;0" keyTimes="0.0000;0.2500;0.5000;0.7500;1.0000" calcMode="discrete" dur="9.6s" repeatCount="indefinite"/>
+  <text x="360" y="72" text-anchor="middle" font-family="monospace" font-size="10.5" font-weight="700" fill="#a94442">output position 0 came from id 2  &#8594;  add [1, 1, 1] into row 2</text>
+  <rect x="266" y="96" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="115.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">0</text>
+  <rect x="300" y="96" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="115.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="96" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="115.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="96" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="115.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <text x="513" y="115.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">never looked up &#8212; stays zero</text>
+  <rect x="266" y="131" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="150.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">1</text>
+  <rect x="300" y="131" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="150.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="131" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="150.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="131" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="150.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <text x="513" y="150.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">never looked up &#8212; stays zero</text>
+  <rect x="266" y="166" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="185.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="700" fill="#2c2416">2</text>
+  <rect x="300" y="166" width="62" height="30" rx="4" fill="#f3e6e4" stroke="#a94442" stroke-width="2"/>
+  <text x="331.0" y="185.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">1.00</text>
+  <rect x="367" y="166" width="62" height="30" rx="4" fill="#f3e6e4" stroke="#a94442" stroke-width="2"/>
+  <text x="398.0" y="185.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">1.00</text>
+  <rect x="434" y="166" width="62" height="30" rx="4" fill="#f3e6e4" stroke="#a94442" stroke-width="2"/>
+  <text x="465.0" y="185.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">1.00</text>
+  <text x="513" y="185.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">&#8592; used once</text>
+  <rect x="266" y="201" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="220.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">3</text>
+  <rect x="300" y="201" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="220.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="201" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="220.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="201" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="220.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <text x="513" y="220.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">never looked up &#8212; stays zero</text>
+  <rect x="266" y="236" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="255.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">4</text>
+  <rect x="300" y="236" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="255.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="236" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="255.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="236" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="255.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <text x="513" y="255.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">never looked up &#8212; stays zero</text>
+  <rect x="266" y="271" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="290.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">5</text>
+  <rect x="300" y="271" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="290.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="271" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="290.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="271" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="290.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <text x="513" y="290.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">never looked up &#8212; stays zero</text>
+</g>
+<g opacity="0">
+  <animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0.0000;0.2500;0.5000;0.7500;1.0000" calcMode="discrete" dur="9.6s" repeatCount="indefinite"/>
+  <text x="360" y="72" text-anchor="middle" font-family="monospace" font-size="10.5" font-weight="700" fill="#a94442">output position 1 came from id 5  &#8594;  add [1, 1, 1] into row 5</text>
+  <rect x="266" y="96" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="115.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">0</text>
+  <rect x="300" y="96" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="115.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="96" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="115.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="96" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="115.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <text x="513" y="115.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">never looked up &#8212; stays zero</text>
+  <rect x="266" y="131" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="150.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">1</text>
+  <rect x="300" y="131" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="150.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="131" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="150.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="131" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="150.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <text x="513" y="150.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">never looked up &#8212; stays zero</text>
+  <rect x="266" y="166" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="185.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="700" fill="#2c2416">2</text>
+  <rect x="300" y="166" width="62" height="30" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.2"/>
+  <text x="331.0" y="185.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">1.00</text>
+  <rect x="367" y="166" width="62" height="30" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.2"/>
+  <text x="398.0" y="185.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">1.00</text>
+  <rect x="434" y="166" width="62" height="30" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.2"/>
+  <text x="465.0" y="185.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">1.00</text>
+  <text x="513" y="185.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">&#8592; used once</text>
+  <rect x="266" y="201" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="220.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">3</text>
+  <rect x="300" y="201" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="220.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="201" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="220.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="201" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="220.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <text x="513" y="220.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">never looked up &#8212; stays zero</text>
+  <rect x="266" y="236" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="255.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">4</text>
+  <rect x="300" y="236" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="255.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="236" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="255.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="236" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="255.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <text x="513" y="255.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">never looked up &#8212; stays zero</text>
+  <rect x="266" y="271" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="290.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="700" fill="#2c2416">5</text>
+  <rect x="300" y="271" width="62" height="30" rx="4" fill="#f3e6e4" stroke="#a94442" stroke-width="2"/>
+  <text x="331.0" y="290.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">1.00</text>
+  <rect x="367" y="271" width="62" height="30" rx="4" fill="#f3e6e4" stroke="#a94442" stroke-width="2"/>
+  <text x="398.0" y="290.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">1.00</text>
+  <rect x="434" y="271" width="62" height="30" rx="4" fill="#f3e6e4" stroke="#a94442" stroke-width="2"/>
+  <text x="465.0" y="290.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">1.00</text>
+  <text x="513" y="290.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">&#8592; used once</text>
+</g>
+<g opacity="0">
+  <animate attributeName="opacity" values="0;0;0;1;0" keyTimes="0.0000;0.2500;0.5000;0.7500;1.0000" calcMode="discrete" dur="9.6s" repeatCount="indefinite"/>
+  <text x="360" y="72" text-anchor="middle" font-family="monospace" font-size="10.5" font-weight="700" fill="#a94442">output position 2 came from id 2  &#8594;  add [1, 1, 1] into row 2</text>
+  <rect x="266" y="96" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="115.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">0</text>
+  <rect x="300" y="96" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="115.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="96" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="115.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="96" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="115.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <text x="513" y="115.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">never looked up &#8212; stays zero</text>
+  <rect x="266" y="131" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="150.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">1</text>
+  <rect x="300" y="131" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="150.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="131" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="150.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="131" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="150.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <text x="513" y="150.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">never looked up &#8212; stays zero</text>
+  <rect x="266" y="166" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="185.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="700" fill="#2c2416">2</text>
+  <rect x="300" y="166" width="62" height="30" rx="4" fill="#f3e6e4" stroke="#a94442" stroke-width="2"/>
+  <text x="331.0" y="185.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">2.00</text>
+  <rect x="367" y="166" width="62" height="30" rx="4" fill="#f3e6e4" stroke="#a94442" stroke-width="2"/>
+  <text x="398.0" y="185.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">2.00</text>
+  <rect x="434" y="166" width="62" height="30" rx="4" fill="#f3e6e4" stroke="#a94442" stroke-width="2"/>
+  <text x="465.0" y="185.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">2.00</text>
+  <text x="513" y="185.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#a94442">&#8592; used twice, so the two gradients ADD</text>
+  <rect x="266" y="201" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="220.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">3</text>
+  <rect x="300" y="201" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="220.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="201" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="220.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="201" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="220.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <text x="513" y="220.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">never looked up &#8212; stays zero</text>
+  <rect x="266" y="236" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="255.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="400" fill="#a49780">4</text>
+  <rect x="300" y="236" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="331.0" y="255.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="367" y="236" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="398.0" y="255.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <rect x="434" y="236" width="62" height="30" rx="4" fill="#eeeae0" stroke="#c9bfa8" stroke-width="1.2"/>
+  <text x="465.0" y="255.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="400" fill="#a49780">0.00</text>
+  <text x="513" y="255.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">never looked up &#8212; stays zero</text>
+  <rect x="266" y="271" width="28" height="30" rx="4" fill="none" stroke="none" stroke-width="1"/>
+  <text x="280.0" y="290.0" text-anchor="middle" font-family="monospace" font-size="10" font-weight="700" fill="#2c2416">5</text>
+  <rect x="300" y="271" width="62" height="30" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.2"/>
+  <text x="331.0" y="290.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">1.00</text>
+  <rect x="367" y="271" width="62" height="30" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.2"/>
+  <text x="398.0" y="290.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">1.00</text>
+  <rect x="434" y="271" width="62" height="30" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.2"/>
+  <text x="465.0" y="290.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#2c2416">1.00</text>
+  <text x="513" y="290.0" text-anchor="start" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">&#8592; used once</text>
+</g>
+  <text x="360" y="330" text-anchor="middle" font-family="monospace" font-size="9" font-weight="400" fill="#8b7355">a row nobody looked up gets no gradient at all, so the optimizer leaves it alone</text>
+  <text x="360" y="348" text-anchor="middle" font-family="monospace" font-size="9" font-weight="700" fill="#2e7d32">this is why the backward pass is a scatter-ADD and not a scatter-assign</text>
+</svg>

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 320" width="720" height="320">
+  <rect width="720" height="320" fill="#faf7f0" rx="12"/>
+  <text x="360.0" y="26.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="600" fill="#8b7355">one word is a quarter of the corpus</text>
+  <text x="360.0" y="44.0" text-anchor="middle" font-family="monospace" font-size="8.5" font-weight="400" fill="#8b7355">240 words, 87 distinct &#8212; how often the commonest ones appear</text>
+  <text x="140.0" y="92.0" text-anchor="end" font-family="monospace" font-size="10.5" font-weight="700" fill="#2c2416">the</text>
+  <rect x="150" y="78" width="420.0" height="20" rx="3" fill="#f3e6e4" stroke="#a94442" stroke-width="1.8"/>
+  <text x="578.0" y="92.0" text-anchor="start" font-family="monospace" font-size="9.5" font-weight="700" fill="#a94442">63</text>
+  <text x="360.0" y="92.0" text-anchor="middle" font-family="monospace" font-size="9" font-weight="700" fill="#fff">26% of every word in the paragraph</text>
+  <text x="140.0" y="120.0" text-anchor="end" font-family="monospace" font-size="10.5" font-weight="400" fill="#8b7355">and</text>
+  <rect x="150" y="106" width="60.0" height="20" rx="3" fill="#dde8f0" stroke="#1e6091" stroke-width="1.1"/>
+  <text x="218.0" y="120.0" text-anchor="start" font-family="monospace" font-size="9.5" font-weight="400" fill="#8b7355">9</text>
+  <text x="140.0" y="148.0" text-anchor="end" font-family="monospace" font-size="10.5" font-weight="400" fill="#8b7355">bird</text>
+  <rect x="150" y="134" width="40.0" height="20" rx="3" fill="#dde8f0" stroke="#1e6091" stroke-width="1.1"/>
+  <text x="198.0" y="148.0" text-anchor="start" font-family="monospace" font-size="9.5" font-weight="400" fill="#8b7355">6</text>
+  <text x="140.0" y="176.0" text-anchor="end" font-family="monospace" font-size="10.5" font-weight="400" fill="#8b7355">is</text>
+  <rect x="150" y="162" width="40.0" height="20" rx="3" fill="#dde8f0" stroke="#1e6091" stroke-width="1.1"/>
+  <text x="198.0" y="176.0" text-anchor="start" font-family="monospace" font-size="9.5" font-weight="400" fill="#8b7355">6</text>
+  <text x="140.0" y="204.0" text-anchor="end" font-family="monospace" font-size="10.5" font-weight="400" fill="#8b7355">train</text>
+  <rect x="150" y="190" width="40.0" height="20" rx="3" fill="#dde8f0" stroke="#1e6091" stroke-width="1.1"/>
+  <text x="198.0" y="204.0" text-anchor="start" font-family="monospace" font-size="9.5" font-weight="400" fill="#8b7355">6</text>
+  <text x="140.0" y="232.0" text-anchor="end" font-family="monospace" font-size="10.5" font-weight="400" fill="#8b7355">dog</text>
+  <rect x="150" y="218" width="33.3" height="20" rx="3" fill="#dde8f0" stroke="#1e6091" stroke-width="1.1"/>
+  <text x="191.3" y="232.0" text-anchor="start" font-family="monospace" font-size="9.5" font-weight="400" fill="#8b7355">5</text>
+  <text x="140.0" y="260.0" text-anchor="end" font-family="monospace" font-size="10.5" font-weight="400" fill="#8b7355">cat</text>
+  <rect x="150" y="246" width="33.3" height="20" rx="3" fill="#dde8f0" stroke="#1e6091" stroke-width="1.1"/>
+  <text x="191.3" y="260.0" text-anchor="start" font-family="monospace" font-size="9.5" font-weight="400" fill="#8b7355">5</text>
+  <text x="140.0" y="288.0" text-anchor="end" font-family="monospace" font-size="10.5" font-weight="400" fill="#8b7355">from</text>
+  <rect x="150" y="274" width="33.3" height="20" rx="3" fill="#dde8f0" stroke="#1e6091" stroke-width="1.1"/>
+  <text x="191.3" y="288.0" text-anchor="start" font-family="monospace" font-size="9.5" font-weight="400" fill="#8b7355">5</text>
+  <text x="360.0" y="268.0" text-anchor="middle" font-family="monospace" font-size="9" font-weight="400" fill="#8b7355">every two-word window contains it, so it says nothing about WHICH word is at the centre</text>
+  <text x="360.0" y="288.0" text-anchor="middle" font-family="monospace" font-size="9" font-weight="700" fill="#a94442">&#8212; and it sits on one side of 474 of the 954 training pairs</text>
+  <text x="360.0" y="308.0" text-anchor="middle" font-family="monospace" font-size="9" font-weight="700" fill="#2e7d32">run B simply refuses to train on it</text>
+</svg>

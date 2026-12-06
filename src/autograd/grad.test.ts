@@ -16,10 +16,11 @@
  *       A = 1..6 [2,3], B = 1..12 [3,4]  →  L = 610
  *       → A.grad rows [10,26,42], B.grad rows of 5s/7s/9s
  *
- * Chapter 18a — The Autograd Upgrade (blocks at the end of this file):
- *   matMul with leading axes, sub, div, exp, log, sqrt, pow, gather.
- *   Fixtures are the 18a doc's numbers; GRAPH 2 returns as batch entry 0.
- *   Doc: docs/part-4-tokenizer-and-inputs/ch-18a-autograd-upgrade.md
+ * Chapter 18 — Token Embeddings, and Chapter 20 — LayerNorm (blocks at the
+ * end of this file): matMul with leading axes and gather (Ch 18); sub, div,
+ * exp, log, sqrt, pow (Ch 20). GRAPH 2 returns as batch entry 0.
+ *   Docs: docs/part-4-tokenizer-and-inputs/ch-18-token-embeddings.md
+ *         docs/part-4-tokenizer-and-inputs/ch-20-layernorm-dropout.md
  */
 import { describe, it, expect } from "bun:test";
 import { TensorValue, sumToShape, checkTensorGradient } from "./grad.ts";
@@ -256,10 +257,12 @@ describe("checkTensorGradient", () => {
 });
 
 // ══════════════════════════════════════════════════════════════════════════
-// CHAPTER 18a — THE AUTOGRAD UPGRADE
-// Doc: docs/part-4-tokenizer-and-inputs/ch-18a-autograd-upgrade.md
+// CHAPTERS 18 AND 20 — matMul WITH LEADING AXES AND gather (Ch 18),
+// SIX ELEMENTWISE OPS (Ch 20)
+// Docs: docs/part-4-tokenizer-and-inputs/ch-18-token-embeddings.md
+//       docs/part-4-tokenizer-and-inputs/ch-20-layernorm-dropout.md
 //
-// Every expected number below is one the doc computes; the gradient checks
+// Every expected number below is one the docs compute; the gradient checks
 // are the chapter's verification gate. Shapes in the N-D matMul fixtures are
 // all different sizes ([2,3,4] @ [2,4,5]) so a transpose of the wrong axes
 // cannot hide behind a square matrix.
@@ -328,7 +331,7 @@ function upstream(shape: number[]): TensorValue {
   return new TensorValue(createTensor(pattern(size, 1, 4, 1.5), shape));
 }
 
-describe("TensorValue.matMul — leading (batch) axes (Ch 18a)", () => {
+describe("TensorValue.matMul — leading (batch) axes (Ch 18)", () => {
   describe("forward", () => {
     it("a pair of stacks [2,3,4] @ [2,4,5] → [2,3,5]: entry b is the 2-D product of entry b", () => {
       const { A, B } = unevenStacks();
@@ -490,7 +493,7 @@ describe("TensorValue.matMul — leading (batch) axes (Ch 18a)", () => {
   });
 });
 
-describe("TensorValue.sub (Ch 18a)", () => {
+describe("TensorValue.sub (Ch 20)", () => {
   it("forward is a − b, element by element: [5, 3] − [2, 7] = [3, −4]", () => {
     const a = new TensorValue(createTensor([5, 3], [2]));
     const b = new TensorValue(createTensor([2, 7], [2]));
@@ -535,7 +538,7 @@ describe("TensorValue.sub (Ch 18a)", () => {
   });
 });
 
-describe("TensorValue.div (Ch 18a)", () => {
+describe("TensorValue.div (Ch 20)", () => {
   it("forward is a / b, element by element: [6, 1] / [3, 4] = [2, 0.25]", () => {
     const a = new TensorValue(createTensor([6, 1], [2]));
     const b = new TensorValue(createTensor([3, 4], [2]));
@@ -581,7 +584,7 @@ describe("TensorValue.div (Ch 18a)", () => {
   });
 });
 
-describe("TensorValue.exp (Ch 18a)", () => {
+describe("TensorValue.exp (Ch 20)", () => {
   it("forward is eˣ: [0, 1, 2] → [1, e, e²]", () => {
     const x = new TensorValue(createTensor([0, 1, 2], [3]));
     expectAllClose(x.exp().data.data, [1, Math.E, Math.E * Math.E]);
@@ -601,7 +604,7 @@ describe("TensorValue.exp (Ch 18a)", () => {
   });
 });
 
-describe("TensorValue.log (Ch 18a)", () => {
+describe("TensorValue.log (Ch 20)", () => {
   it("forward is ln x: [1, 2, 4] → [0, 0.693147, 1.386294]", () => {
     const x = new TensorValue(createTensor([1, 2, 4], [3]));
     expectAllClose(x.log().data.data, [0, Math.LN2, 2 * Math.LN2]);
@@ -627,7 +630,7 @@ describe("TensorValue.log (Ch 18a)", () => {
   });
 });
 
-describe("TensorValue.sqrt (Ch 18a)", () => {
+describe("TensorValue.sqrt (Ch 20)", () => {
   it("forward is √x: [1, 4, 9] → [1, 2, 3]", () => {
     const x = new TensorValue(createTensor([1, 4, 9], [3]));
     expectAllClose(x.sqrt().data.data, [1, 2, 3]);
@@ -646,7 +649,7 @@ describe("TensorValue.sqrt (Ch 18a)", () => {
   });
 });
 
-describe("TensorValue.pow (Ch 18a)", () => {
+describe("TensorValue.pow (Ch 20)", () => {
   it("forward raises every element to n: [1,2,3]² = [1,4,9] and [1,2,3]³ = [1,8,27]", () => {
     const x = new TensorValue(createTensor([1, 2, 3], [3]));
     expectAllClose(x.pow(2).data.data, [1, 4, 9]);
@@ -709,8 +712,8 @@ describe("TensorValue.pow (Ch 18a)", () => {
   });
 });
 
-describe("TensorValue.gather — the embedding lookup (Ch 18a)", () => {
-  /** The doc's table: five words, two numbers each; row r reads [r.1, r.2]. */
+describe("TensorValue.gather — the embedding lookup (Ch 18)", () => {
+  /** A five-word table, two numbers each; row r reads [r.1, r.2]. */
   const docTable = () =>
     new TensorValue(createTensor([0.1, 0.2, 1.1, 1.2, 2.1, 2.2, 3.1, 3.2, 4.1, 4.2], [5, 2]));
   //                              the       cat       sat       on        mat
@@ -718,7 +721,7 @@ describe("TensorValue.gather — the embedding lookup (Ch 18a)", () => {
   /** "the cat sat" and "the mat sat" as ids [2,3]. */
   const docIds = () => createTensor([0, 1, 2, 0, 4, 2], [2, 3]);
 
-  /** The doc's upstream gradient, one [2]-row per token position. */
+  /** An uneven upstream gradient, one [2]-row per token position. */
   const docUpstream = () =>
     new TensorValue(createTensor([1, 0, 0, 1, 2, 2, 3, 1, 1, 1, 0, 4], [2, 3, 2]));
 

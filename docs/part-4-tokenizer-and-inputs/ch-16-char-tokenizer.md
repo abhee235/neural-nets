@@ -159,7 +159,7 @@ That is deliberate, and it has one benefit and one cost.
 
 The benefit: everything downstream already speaks `Tensor`. The mask especially, since Part 5 multiplies attention scores by it, and that multiplication wants a tensor.
 
-The cost: `Float64Array` can hold `7.5`, and nothing in the type stops it. Chapter 18 will have to round or truncate when it uses an ID as an index. Doubles represent every integer up to 2⁵³ exactly, so no ID will ever drift — but the *type* no longer says "integer", and you have to remember that it means one.
+The cost: `Float64Array` can hold `7.5`, and nothing in the type stops it. Chapter 18 will have to check that an ID is a whole number inside the table before it uses it as an index. Doubles represent every integer up to 2⁵³ exactly, so no ID will ever drift — but the *type* no longer says "integer", and you have to remember that it means one.
 
 Worth knowing now rather than discovering it in two chapters.
 

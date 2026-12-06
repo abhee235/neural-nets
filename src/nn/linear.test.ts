@@ -18,9 +18,9 @@
  * Dimensions are deliberately uneven (2 → 3) so a transposed weight is a
  * loud shape error rather than a silent one.
  *
- * Chapter 18a adds the last describe block: the same layer on a batch of
+ * Chapter 18 adds the last describe block: the same layer on a batch of
  * sentences [batch, seq, inputDim]. Doc:
- * docs/part-4-tokenizer-and-inputs/ch-18a-autograd-upgrade.md
+ * docs/part-4-tokenizer-and-inputs/ch-18-token-embeddings.md
  */
 import { describe, it, expect } from "bun:test";
 import { Linear } from "./linear.ts";
@@ -267,8 +267,8 @@ describe("Linear — parameters", () => {
   });
 });
 
-describe("Linear — any number of leading axes (Ch 18a)", () => {
-  /** The 18a doc's two sentences of three tokens, two features each: [2,3,2]. */
+describe("Linear — any number of leading axes (Ch 18)", () => {
+  /** The Ch 18 doc's two sentences of three tokens, two features each: [2,3,2]. */
   const docSentences = () =>
     new TensorValue(createTensor([1, 2, 0, 0, 5, 6, 1, 0, 0, 1, 2, 2], [2, 3, 2]));
 
