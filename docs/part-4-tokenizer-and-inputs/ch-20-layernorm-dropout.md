@@ -77,6 +77,113 @@ After normalization, $\hat{x}$ has mean 0 and std 1. Then the learnable $\gamma,
 allow the network to rescale and shift: the normalization is undoable if the network wants
 to. This preserves the network's representational capacity while improving optimization.
 
+<!-- The section below was written in December 2026 in the Chapter 17/18 style, when Chapter 18a was merged
+     into Chapter 18. The six operations are already implemented in src/autograd/grad.ts and tested in the
+     Ch 20 blocks of src/autograd/grad.test.ts. The rest of this chapter is the original draft: keep this
+     section when the chapter is rewritten. -->
+
+### The six graph operations underneath
+
+LayerNorm rescales every token to mean 0 and spread 1. For one token with features `[1, 2, 3, 6]` it goes:
+
+```text
+x                      [  1     2    3    6 ]
+mean                   3
+x − mean               [ −2    −1    0    3 ]
+variance               the mean of the squares:  (4 + 1 + 0 + 9) / 4  =  3.5
+√variance              1.870829
+(x − mean) / √var      [ −1.069045   −0.534522   0   1.603567 ]
+```
+
+(LayerNorm adds a small ε under the root. With ε = 1e-5 these numbers move only in the sixth decimal place: −1.069043 instead of −1.069045.)
+
+Count the operations: a subtraction, a square, two means, a square root, a division. `TensorValue` has `mean`. It has no `sub`, `pow`, `sqrt` or `div`. Chapter 12's `mseLoss` already met this wall and climbed it by hand: it wrote `x − y` as `x + (−y)` and squared with `mul(d, d)`. A workaround like that is fine once. LayerNorm, the RMSNorm of the modern models, and the next formula you read in a paper need the real operations.
+
+Each one exists already as a plain tensor function from Part 1: `sub` and `div` in `src/tensor/ops.ts`; `exp`, `log`, `sqrt` and `pow` in `src/tensor/math.ts`. What is missing is the graph node: a forward that records its parents, and a backward that knows its local derivative. That is Chapter 11's recipe for a primitive, the one `relu`, `gelu`, `sigmoid` and `softmax` followed:
+
+```text
+1. forward    the Part 1 tensor function           → a Tensor
+2. wrap       out = new TensorValue(thatTensor)
+3. wire       out._inputs = [this]   or   [this, other]
+4. backward   out._backward: accumulate (local derivative ⊙ out.grad) into each parent
+              — for sub and div through sumToShape, because they broadcast
+5. return out
+```
+
+The local derivatives are Chapter 07's. The last column says which number each one needs:
+
+| Method | Forward | Local derivative | Reads |
+|---|---|---|---|
+| `a.sub(b)` | `a − b` | `+1` for `a`, `−1` for `b` | nothing |
+| `a.div(b)` | `a / b` | `1/b` for `a`, `−a/b²` for `b` | both inputs |
+| `x.exp()` | `eˣ` | `eˣ` | the output |
+| `x.log()` | `ln x` | `1/x` | the input |
+| `x.sqrt()` | `√x` | `1/(2√x)` | the output |
+| `x.pow(n)` | `xⁿ` | `n·xⁿ⁻¹` | the input |
+
+#### Subtraction
+
+`[5, 3] − [2, 7] = [3, −4]`. Nudge `a` up a little and the output rises by the same amount: `+1`. Nudge `b` up and the output falls: `−1`. With every upstream gradient 1, `a.grad = [1, 1]` and `b.grad = [−1, −1]`.
+
+LayerNorm uses it with broadcasting — a row mean of shape `[2, 1]` taken from every entry of its row:
+
+```text
+x [2, 3]          m [2, 1]          x − m
+[ 1  2  3 ]       [ 2 ]             [ −1  0  1 ]
+[ 4  6  8 ]       [ 6 ]             [ −2  0  2 ]
+
+m.grad  =  [ −3 ]      each m was used three times, each time with −1
+           [ −3 ]
+```
+
+That `−3` is Chapter 10's `sumToShape` at work, with a minus sign on every copy.
+
+One property gets its own test. `x.sub(x)` is zero whatever `x` is, so its gradient must be zero: the `+1` and the `−1` both land on `x` and cancel — provided both go through `accumulate`. Overwrite instead, and `x.grad` comes out `−1`.
+
+Chapter 08a's table defined `sub` by composition, `add(other.neg())`. You may do that here (an `add`, plus a `mul` by a constant `−1` leaf), or write it as a primitive. The tests check numbers, not node counts.
+
+#### Division
+
+`[6, 1] / [3, 4] = [2, 0.25]`. The numerator's derivative is `1/b`, so `a.grad = [0.333333, 0.25]`. The divisor's is `−a/b²`, so `b.grad = [−6/9, −1/16] = [−0.666667, −0.0625]`. Notice what the second one keeps: the numerator, over the divisor squared. `−1/b²` is the slip to avoid.
+
+LayerNorm divides each row by its own spread, so again the divisor broadcasts:
+
+```text
+a [2, 2]        s [2, 1]        a / s
+[ 2  4 ]        [ 2 ]           [ 1    2 ]
+[ 6  8 ]        [ 4 ]           [ 1.5  2 ]
+
+s.grad  =  [ −(2 + 4) / 2² ]  =  [ −1.5   ]
+           [ −(6 + 8) / 4² ]     [ −0.875 ]
+```
+
+Chapter 08a's composition was `mul(other.pow(-1))`; once `pow` works, that route is open here too. And `x.div(x)` must have gradient zero, the same cancellation as `x.sub(x)`.
+
+#### exp and log
+
+`exp`: `[0, 1, 2]` → `[1, 2.718282, 7.389056]`, and the gradient is the same three numbers. `eˣ` is its own derivative, so the backward reuses `out.data`, exactly as Chapter 08's scalar version did.
+
+`log`: `[1, 2, 4]` → `[0, 0.693147, 1.386294]`, gradient `1/x = [1, 0.5, 0.25]`. It reads the input — `4` gives `0.25` — and never the output `1.386294`. Composed, `log(exp(x))` must have gradient exactly 1 everywhere, because `(1/eˣ)·eˣ = 1`.
+
+These two do not go into the transformer route directly. Softmax (Chapter 11) and `logSumExp` (Chapter 12) are already primitives of their own, each with one hand-written backward. `exp` and `log` complete the set: with them a formula can be built from parts and differentiated with no new backward at all. This chapter's exercise does exactly that — it rebuilds `logSumExp` from `sub`, `exp`, `sum` and `log` and checks it against Chapter 12's primitive.
+
+#### sqrt and pow
+
+`sqrt`: `[1, 4, 9]` → `[1, 2, 3]`, gradient `1/(2√x) = [0.5, 0.25, 0.166667]` — the output, doubled, in the denominator. At `x = 0` that slope is `1/0`. A token whose features are all equal has variance 0, and that is what the ε under LayerNorm's root is for.
+
+`pow(n)` takes a plain number. The exponent is a constant of the graph, so the node has one parent and `n` gets no gradient — as in Chapter 08.
+
+```text
+x = [1, 2, 3]
+
+pow(2)      [ 1  4  9 ]                   2x          [ 2  4  6 ]
+pow(3)      [ 1  8  27 ]                  3x²         [ 3  12  27 ]
+pow(−1)     [ 1  0.5  0.333333 ]          −1/x²       [ −1  −0.25  −0.111111 ]
+pow(0.5)    [ 1  1.414214  1.732051 ]     0.5/√x      [ 0.5  0.353553  0.288675 ]
+```
+
+The last row is `sqrt` under another name, and the two must agree on the gradient as well as the value. In the same way `pow(2)` must give the gradient of `x.mul(x)` — Chapter 08's cross-check, two routes to `2x`. And the power rule's exponent is `n − 1`: at `x = 1` the slip `n·xⁿ` gives the same number, so the tests also look at 2 and 3.
+
 ### Pre-Norm vs Post-Norm
 
 The original transformer (2017) used **Post-Norm**: apply LayerNorm after the residual:

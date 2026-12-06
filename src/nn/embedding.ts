@@ -37,7 +37,7 @@
  * pulls together the rows of tokens that keep appearing in similar contexts.
  * Nobody defines "similar"; it falls out of lowering the loss.
  */
-import { mulScalar, randn, zeros, type Tensor } from "../tensor/index.ts";
+import { mulScalar, randn, type Tensor } from "../tensor/index.ts";
 import { TensorValue } from "../autograd/grad.ts";
 
 /**
@@ -113,23 +113,18 @@ export class Embedding {
    *
    * ── THE IDS ARE FLOATS ───────────────────────────────────────────────────
    * Tensor holds a Float64Array, so `ids.data[i]` is a number, not an integer
-   * type. Ch 16 flagged this and left it for this chapter: truncate before
-   * indexing. Doubles hold every integer up to 2^53 exactly, so no id has
-   * drifted — but an array index still needs an integer.
+   * type. Ch 16 flagged this and left it for this chapter. Doubles hold every
+   * integer up to 2^53 exactly, so an id arrives as 16.0 and is usable as is.
+   * An id like 16.7, or one outside [0, vocabSize), means something upstream
+   * broke: `gather` throws "out of range" instead of guessing a row.
    *
-   * ── WIRING THE NODE BY HAND ──────────────────────────────────────────────
-   * A lookup is not matMul or add, so build the graph node yourself, the same
-   * way Ch 11's activations do:
-   *
-   *     const out = new TensorValue(gatheredTensor);
-   *     out._inputs = [this.weight];
-   *     out._backward = () => { ...scatter-add... };
-   *
-   * ── BACKWARD IS A SCATTER-ADD ────────────────────────────────────────────
-   * What is new here is not the custom node — Ch 11 already did that — but
-   * that the DATA decides where the gradient lands. relu's gradient has the
-   * input's shape and stays put; this one is [batch, seq, dModel] and has to
-   * reach a [vocabSize, dModel] table, at rows named by the ids.
+   * ── THE LOOKUP IS A GRAPH OPERATION: TensorValue.gather ──────────────────
+   * The copy and its backward live in grad.ts as `TensorValue.gather`, next to
+   * every other backward rule, so this method is one call. What is new in the
+   * backward is that the DATA decides where the gradient lands. relu's
+   * gradient has the input's shape and stays put; this one is
+   * [batch, seq, dModel] and has to reach a [vocabSize, dModel] table, at rows
+   * named by the ids — a SCATTER-ADD:
    *
    *     ids [2, 5, 2] on a [6, 3] table, upstream gradient all ones:
    *
@@ -143,49 +138,14 @@ export class Embedding {
    * Row 2 is the whole point. Assigning instead of adding would leave it at 1
    * and silently train it on one occurrence instead of two. Nothing throws.
    *
-   * Note `accumulate` in grad.ts is PRIVATE — not exported. Do the equivalent
-   * yourself: if `this.weight.grad` is still null, create it with
-   * `zeros([vocabSize, dModel])`, then add into it.
+   * Living in grad.ts also lets the gradient go through `accumulate`, which
+   * builds a fresh tensor. Adding into `this.weight.grad` in place would also
+   * change any other node whose gradient tensor is that same object — the
+   * case the moment the table is used twice (weight tying, Ch 30).
    */
   forward(ids: Tensor): TensorValue {
-    const rows = ids.size;                           // ids [1,4] -> 4 ids to look up
-    const values = new Float64Array(rows * this.dModel);  // 4 x 4 = 16 numbers to fill
-
-    for (let i = 0; i < rows; i++) {                 // i = 0,1,2,3  ->  ids 16, 4, 22, 11
-      // The Float64Array holds 16, not an integer type — Ch 16 left this here.
-      const id = Math.trunc(ids.data[i]!);           // 16.0 -> 16, usable as an index
-      for (let j = 0; j < this.dModel; j++) {
-        // row `id` of the table starts at id*dModel; row i of the output at i*dModel
-        values[i * this.dModel + j] = this.weight.data.data[id * this.dModel + j]!;
-      }                                              // i=0 copies table row 16 into output row 0
-    }
-
-    // Tensor is an INTERFACE, not a class — `new Tensor(...)` does not exist at
-    // runtime, because `import type` erases. Build the object literally.
-    const out = new TensorValue({
-      data: values,
-      shape: [...ids.shape, this.dModel],            // [1,4] plus dModel  ->  [1,4,4]
-      ndim: ids.ndim + 1,                            // 2 -> 3, one axis gained
-      size: values.length,                           // 16
-    });
-
-    out._inputs = [this.weight];                     // the table is the only thing upstream
-    out._backward = () => {
-      // grad.ts's `accumulate` is private, so handle the first contribution
-      // here: null means "no gradient yet", and zeros gives something to add into.
-      const grad = this.weight.grad ?? zeros([this.vocabSize, this.dModel]);
-      this.weight.grad = grad;
-
-      for (let i = 0; i < rows; i++) {               // the same walk as the forward pass
-        const id = Math.trunc(ids.data[i]!);         // ids [2,5,2]  ->  2, then 5, then 2
-        for (let j = 0; j < this.dModel; j++) {
-          // += not = : id 2 arrives at i=0 AND i=2, so row 2 ends at 2, not 1.
-          // Assigning would keep only the last visit and halve that token's learning.
-          grad.data[id * this.dModel + j] += out.grad!.data[i * this.dModel + j]!;
-        }                                            // rows never named by an id stay 0
-      }
-    };
-    return out;
+    // ids [1, 4] = [16, 4, 22, 11]  →  rows 16, 4, 22, 11 of the table, [1, 4, 4]
+    return this.weight.gather(ids);
   }
 
   /**

@@ -10,13 +10,16 @@
  * Chapter: 10 — Tensor Autograd Bridge
  * Doc:     docs/part-2-autodiff/ch-10-tensor-autograd-bridge.md
  *
- * Upgraded in Chapter 18a — The Autograd Upgrade
- * Doc:     docs/part-4-tokenizer-and-inputs/ch-18a-autograd-upgrade.md
- *   - matMul learns leading (batch) axes: [..., m, k] @ [..., k, n]
- *   - six elementwise ops: sub, div, exp, log, sqrt, pow
+ * Upgraded in Chapter 18 — Token Embeddings
+ * Doc:     docs/part-4-tokenizer-and-inputs/ch-18-token-embeddings.md
  *   - gather: pick rows of a table by integer id (the embedding lookup),
  *     with a scatter-add backward
- * Look for the "CHAPTER 18a" banner below the transpose method.
+ *   - matMul learns leading (batch) axes: [..., m, k] @ [..., k, n], so the
+ *     layer after the embedding can read [batch, seq, dModel]
+ * and in Chapter 20 — LayerNorm & Dropout
+ * Doc:     docs/part-4-tokenizer-and-inputs/ch-20-layernorm-dropout.md
+ *   - six elementwise ops: sub, div, exp, log, sqrt, pow
+ * Look for the "CHAPTERS 18 AND 20" banner below the transpose method.
  *
  * ──────────────────────────────────────────────────────────────────────────
  * HOW TO READ THIS FILE
@@ -94,10 +97,10 @@
  *   autograd/engine.ts topoSortTensor            ← the Ch 10 sort in engine.ts
  *   utils/numerical.ts numericalGradientTensor   ← the referee for the checks
  *
- * Chapter 18a adds, all already built and tested in Part 1:
- *   tensor/ops.ts      sub, div                  ← the forward of sub / div
- *   tensor/math.ts     exp, log, sqrt, pow       ← the forward of the unary ops
- *   tensor/linalg.ts   matMulBatch               ← the forward of an N-D matMul
+ * Chapters 18 and 20 add, all already built and tested in Part 1:
+ *   tensor/linalg.ts   matMulBatch               ← Ch 18: the forward of an N-D matMul
+ *   tensor/ops.ts      sub, div                  ← Ch 20: the forward of sub / div
+ *   tensor/math.ts     exp, log, sqrt, pow       ← Ch 20: the forward of the unary ops
  */
 import {
   add, broadcast, createTensor, div, exp, log, matMul, matMulBatch, mean, mul,
@@ -144,7 +147,7 @@ function invertPermutation(axes: number[]): number[] {
  *     ndim 3  →  [0, 2, 1]        [batch, seq, dHead]  → [batch, dHead, seq]
  *     ndim 4  →  [0, 1, 3, 2]     [batch, heads, seq, dHead] → [.., dHead, seq]
  *
- * Ch 18a's matMul backward needs it (Bᵀ for a stack), and Part 5 will call it
+ * Ch 18's matMul backward needs it (Bᵀ for a stack), and Part 5 will call it
  * for every Kᵀ in attention. Reversing all axes is only right for ndim 2:
  * for [2, 4, 5] it gives [5, 4, 2], which moves the batch axis to the end.
  */
@@ -455,10 +458,11 @@ export class TensorValue {
    * Section 8 derives the 10 and the 5 cell by cell. If either number
    * surprises you, re-read it before writing this method.
    *
-   * ── CH 18a UPGRADE: ANY NUMBER OF LEADING AXES ──────────────────────────
+   * ── CH 18 UPGRADE: ANY NUMBER OF LEADING AXES ───────────────────────────
    * Up to Ch 17 this method was 2-D only: `matMul` from Ch 04 throws on
    * anything else, so a sentence batch [batch, seq, dModel] could not pass
-   * through it. Chapter 18a's doc walks the upgrade.
+   * through it. Chapter 18's doc walks the upgrade, right after the embedding
+   * produces exactly that shape.
    *
    * A matmul only ever looks at the LAST TWO axes. Everything in front is a
    * list of independent problems:
@@ -758,8 +762,9 @@ export class TensorValue {
   }
 
   // ════════════════════════════════════════════════════════════════════════
-  // CHAPTER 18a — THE AUTOGRAD UPGRADE
-  // Doc: docs/part-4-tokenizer-and-inputs/ch-18a-autograd-upgrade.md
+  // CHAPTERS 18 AND 20 — SIX ELEMENTWISE OPS AND ONE LOOKUP
+  // Ch 20 (sub, div, exp, log, sqrt, pow): docs/part-4-tokenizer-and-inputs/ch-20-layernorm-dropout.md
+  // Ch 18 (gather, the embedding lookup):  docs/part-4-tokenizer-and-inputs/ch-18-token-embeddings.md
   //
   // Six elementwise ops and one lookup. None is new calculus: Ch 07 gave
   // every derivative, Ch 08 wrote four of them for single numbers, Ch 10
@@ -785,7 +790,7 @@ export class TensorValue {
    * (value.ts never declared it — see the note at the end of that file):
    *     sub(other) = this.add(other.neg())
    *
-   * ── TENSOR (Ch 18a) ─────────────────────────────────────────────────────
+   * ── TENSOR (Ch 20) ──────────────────────────────────────────────────────
    * Forward: `sub(this.data, other.data)` from Ch 03 — it broadcasts.
    *
    * Backward: add's router with one sign flipped:
@@ -796,7 +801,7 @@ export class TensorValue {
    * Composition is allowed here too (add, plus a mul by a constant −1 leaf);
    * the tests check values and gradients, not how many nodes you built.
    *
-   * ── WORKED TRACE (doc, "Six missing operations") ────────────────────────
+   * ── WORKED TRACE (Ch 20's doc) ──────────────────────────────────────────
    *     [5, 3] − [2, 7]          =  [3, −4]
    *     this.grad = [1, 1]          other.grad = [−1, −1]
    *
@@ -838,7 +843,7 @@ export class TensorValue {
    * Ch 08a's table defines it by COMPOSITION (not declared in value.ts):
    *     div(other) = this.mul(other.pow(-1))
    *
-   * ── TENSOR (Ch 18a) ─────────────────────────────────────────────────────
+   * ── TENSOR (Ch 20) ──────────────────────────────────────────────────────
    * Forward: `div(this.data, other.data)` from Ch 03.
    *
    * Backward — the quotient rule, one parent at a time:
@@ -851,7 +856,7 @@ export class TensorValue {
    *
    * (Composition via `this.mul(other.pow(-1))` is fine too, once pow works.)
    *
-   * ── WORKED TRACE (doc, "Six missing operations") ────────────────────────
+   * ── WORKED TRACE (Ch 20's doc) ──────────────────────────────────────────
    *     [6, 1] / [3, 4]  =  [2, 0.25]
    *     this.grad  = 1/b      = [ 0.333333,  0.25   ]
    *     other.grad = −a/b²    = [−0.666667, −0.0625 ]
@@ -889,7 +894,7 @@ export class TensorValue {
    * Softmax (Ch 11) and logSumExp (Ch 12) are already their own primitives,
    * so the transformer route does not need this as a graph op. It completes
    * the set: with exp and log, a formula from a paper can be COMPOSED and
-   * differentiated without a new hand-written backward — the doc's exercise
+   * differentiated without a new hand-written backward — Ch 20's exercise
    * composes logSumExp from them and checks it against Ch 12's primitive.
    *
    * ── SCALAR (Ch 08) ──────────────────────────────────────────────────────
@@ -899,7 +904,7 @@ export class TensorValue {
    *       return out;
    *     }
    *
-   * ── TENSOR (Ch 18a) ─────────────────────────────────────────────────────
+   * ── TENSOR (Ch 20) ──────────────────────────────────────────────────────
    * Forward: `exp(this.data)` from Ch 06.
    * Backward: exp is its own derivative, so reuse the OUTPUT:
    *
@@ -934,7 +939,7 @@ export class TensorValue {
    *       return out;
    *     }
    *
-   * ── TENSOR (Ch 18a) ─────────────────────────────────────────────────────
+   * ── TENSOR (Ch 20) ──────────────────────────────────────────────────────
    * Forward: `log(this.data)` from Ch 06 (the PURE log — no clipping).
    * Backward reads the INPUT, not the output:
    *
@@ -968,7 +973,7 @@ export class TensorValue {
    * ── SCALAR (Ch 08) ──────────────────────────────────────────────────────
    * None — Ch 08 would have written it as pow(0.5).
    *
-   * ── TENSOR (Ch 18a) ─────────────────────────────────────────────────────
+   * ── TENSOR (Ch 20) ──────────────────────────────────────────────────────
    * Forward: `sqrt(this.data)` from Ch 06.
    * Backward, reusing the OUTPUT (like exp):
    *
@@ -1009,7 +1014,7 @@ export class TensorValue {
    *       return out;
    *     }
    *
-   * ── TENSOR (Ch 18a) ─────────────────────────────────────────────────────
+   * ── TENSOR (Ch 20) ──────────────────────────────────────────────────────
    * Forward: `pow(this.data, exponent)` from Ch 06.
    * Backward, the power rule, reading the INPUT:
    *
@@ -1067,7 +1072,7 @@ export class TensorValue {
    * copy the d numbers of row ids[p] into block p of the output.
    *
    * ── BACKWARD: SCATTER-ADD ───────────────────────────────────────────────
-   * The doc derives it from a matmul you already know: gather(ids) equals
+   * Ch 18's doc derives it from a matmul you already know: gather(ids) equals
    * onehot(ids) @ table, so Ch 10 gives table.grad = onehot(ids)ᵀ @ out.grad.
    * Row r of onehotᵀ has a 1 wherever ids[p] = r, so:
    *
@@ -1077,7 +1082,7 @@ export class TensorValue {
    * into its row, then accumulate. Never build the one-hot itself: at GPT-2
    * size it is 50,257 multiply-adds per number copied.
    *
-   * ── WORKED TRACE (doc, "Picking rows") ──────────────────────────────────
+   * ── WORKED TRACE (the tests' five-word table) ───────────────────────────
    *     table [5,2]:  the [0.1 0.2]  cat [1.1 1.2]  sat [2.1 2.2]
    *                   on  [3.1 3.2]  mat [4.1 4.2]
    *     ids [2,3]  =  [[0, 1, 2], [0, 4, 2]]     "the cat sat", "the mat sat"

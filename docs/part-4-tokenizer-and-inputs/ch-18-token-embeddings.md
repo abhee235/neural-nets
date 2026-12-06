@@ -2,9 +2,9 @@
 
 > **Part 4 of 6 — Language Model Inputs**
 >
-> Build: [`src/nn/embedding.ts`](../../src/nn/embedding.ts)
+> Build: [`src/nn/embedding.ts`](../../src/nn/embedding.ts), and two methods of `TensorValue` in [`src/autograd/grad.ts`](../../src/autograd/grad.ts)
 >
-> Tests: [`src/nn/embedding.test.ts`](../../src/nn/embedding.test.ts)
+> Tests: [`src/nn/embedding.test.ts`](../../src/nn/embedding.test.ts), and the *Ch 18* blocks in [`src/autograd/grad.test.ts`](../../src/autograd/grad.test.ts) and [`src/nn/linear.test.ts`](../../src/nn/linear.test.ts)
 >
 > Exercise: [`exercises/ch-18-embeddings.ts`](../../exercises/ch-18-embeddings.ts)
 
@@ -66,6 +66,8 @@ Suppose we multiply a one-hot vector by a small demonstration table — six rows
 *Figure 1: every row but one is multiplied by zero, so the product is just that one row.*
 
 Every output number is a sum over all six rows, one term per row of the table. But the one-hot vector is zero everywhere except one position, so five of those six terms vanish — and a sum of five zeros plus one row is just that row. `oneHot(4) @ W` equals `W[4]`, exactly.
+
+That multiply spent 6 × 4 = 24 multiplications to fetch 4 numbers. At GPT-2's size — 50,257 tokens, 768 numbers per row — it would spend 50,257 × 768 = 38,597,376 multiply-adds on every single token, and all but 768 of them would multiply by zero. The copy moves 768 numbers.
 
 So do not build the one-hot vector, and do not do the multiply. Go straight from the ID to the row:
 
@@ -150,15 +152,15 @@ So the tokenizer answers "which token is this?" and the embedding answers "what 
 
 Our token IDs are `[16, 4, 22, 11]`. Four tokens, so `seqLen = 4`. Each token becomes a vector of length `dModel`, so the shape changes from `[seqLen]` to `[seqLen, dModel]` — here, from `[4]` to `[4, 4]`. Nothing complicated: the same four positions, one vector attached to each.
 
-During training we usually process several examples together. Put `[16, 4, 22, 11]` beside a second sentence's ids, `[16, 8, 31, 11]`: two examples, four tokens each, so the ids tensor is `[batch, seq] = [2, 4]`. Embedding adds the vector dimension, taking `[2, 4]` to `[2, 4, 4]`, or `[batch, seq, dModel]`.
+During training we usually process several examples together. Put `[16, 4, 22, 11]` beside a second sentence from the same tokenizer, `"low lowest"` → `[16, 4, 16, 18]` (`low`, the space, `low`, `est`): two examples, four tokens each, so the ids tensor is `[batch, seq] = [2, 4]`. Embedding adds the vector dimension, taking `[2, 4]` to `[2, 4, 4]`, or `[batch, seq, dModel]`.
 
 <div align="center">
-  <img src="../assets/ch-18/batch-shapes.svg" alt="A diagram showing a batch of ids becoming a batch of vectors. On the left, an ids tensor labelled shape 2 by 4 is drawn as two rows of four amber boxes: the first row holds 16, 4, 22 and 11, the second holds 16, 8, 31 and 11, labelled e0 and e1. An arrow labelled embedding points right. On the right, an output labelled shape 2 by 4 by 4 is drawn as two stacked slabs, one per example, each slab having four rows with the id in an amber box and four red cells beside it standing for that token's four numbers. A footer reads: 2 arrow examples, 4 arrow tokens per example, 4 arrow numbers per token." />
+  <img src="../assets/ch-18/batch-shapes.svg" alt="A diagram showing a batch of ids becoming a batch of vectors. On the left, an ids tensor labelled shape 2 by 4 is drawn as two rows of four amber boxes: the first row holds 16, 4, 22 and 11, the second holds 16, 4, 16 and 18, labelled e0 and e1. An arrow labelled embedding points right. On the right, an output labelled shape 2 by 4 by 4 is drawn as two stacked slabs, one per example, each slab having four rows with the id in an amber box and four red cells beside it standing for that token's four numbers. A footer reads: 2 arrow examples, 4 arrow tokens per example, 4 arrow numbers per token." />
 </div>
 
 *Figure 3: the batch keeps its two axes and gains a third.*
 
-Read the three numbers as: 2 → examples, 4 → tokens per example, 4 → numbers per token. That's all the shape means.
+Read the three numbers as: 2 → examples, 4 → tokens per example, 4 → numbers per token. That's all the shape means — and it is the shape every layer from here to the GPT will read.
 
 ---
 
@@ -288,18 +290,6 @@ So: **similarity is learned from the training task. It is not stored in the toke
 
 ---
 
-# Build it
-
-Implement the embedding layer in [`src/nn/embedding.ts`](../../src/nn/embedding.ts). It needs three main pieces.
-
-**`constructor(vocabSize, dModel)`** — create `weight.shape = [vocabSize, dModel]` using small random values. The whole table is one trainable `TensorValue`.
-
-**`forward(ids)`** — for every ID, read `weight[id]` and place that row in the corresponding output position. Input is `[batch, seq]` and output is `[batch, seq, dModel]`. The forward pass is a lookup, not a matrix multiplication.
-
-**`parameters()`** — return `[this.weight]`. The entire embedding table is one trainable parameter.
-
----
-
 # The backward pass
 
 Earlier, in "Which rows actually move," we saw this by example: unused rows stay at zero, a repeated id's contributions add. It is worth deriving where that rule comes from, because every property we claimed there falls out of a single line of algebra.
@@ -379,6 +369,20 @@ dL/dW = [[3, 4],
 
 **Columns never mix.** The sum runs over positions `i`, never over columns — `dL/dW[r][c]` only ever collects `dL/dout[i][c]`, the same column `c`. Column 0 of a row is fed by column 0 of the output and nothing else.
 
+**The ids get no gradient at all.** An id is a label: there is no nudging `cat` by 0.001. So `ids` is a plain `Tensor`, not a `TensorValue`, and the table is the lookup's only parent.
+
+## The one-hot matmul agrees
+
+There is a second road to the same line, and it makes a good check. Figure 1 showed that the lookup equals `onehot(ids) @ W`, and Chapter 10 already knows a matmul's backward: `W.grad = Oᵀ @ out.grad`. For `ids = [2, 0, 2]`:
+
+```text
+O = [[0, 0, 1],      Oᵀ = [[0, 1, 0],      Oᵀ @ dL/dout = [[3, 4],     row 0: position 1
+     [1, 0, 0],            [0, 0, 0],                       [0, 0],     row 1: no position
+     [0, 0, 1]]            [1, 0, 1]]                       [6, 8]]     row 2: positions 0 + 2
+```
+
+Row `r` of `Oᵀ` holds a 1 at every position whose id is `r`, so the matmul adds exactly those positions' gradients: the scatter-add, the same `[[3, 4], [0, 0], [6, 8]]`. One of the tests uses this as a referee: the lookup and the one-hot matmul must agree, in value and in gradient. We still never run the matmul for real — at GPT-2's size it is those 38 million multiply-adds per token.
+
 ## So the code is
 
 ```text
@@ -393,9 +397,292 @@ If the same ID occurs again, its gradients are added to the same row. Rows that 
 
 ---
 
-# A note about integer IDs
+# The lookup belongs in the autograd engine
 
-Our `Tensor` stores values in a `Float64Array`, so an ID such as 16 arrives as a JavaScript number, not as a special integer tensor type. For lookup, treat it as an index and convert it appropriately before accessing the table. The important point is simply that token IDs are discrete labels even though our tensor storage uses floating-point numbers.
+Where should that `+=` live? It could sit inside the embedding layer, as a backward closure written by hand. But it is a backward rule like `add`'s or `matMul`'s, and those all live on `TensorValue` in `grad.ts`. So the lookup becomes one more graph operation there, called `gather`:
+
+```text
+table.gather(ids)       table [vocabSize, dModel]      ids: any shape, whole numbers
+
+  forward               copy row ids[p] into block p          →  [...ids.shape, dModel]
+  backward              add block p of out.grad into row ids[p]
+```
+
+The embedding layer's forward pass is then one call, `this.weight.gather(ids)`. Two things come with that.
+
+**A table used twice still gets one correct gradient.** The scatter-add hands its result to the same `accumulate` as every other operation. Chapter 30 can reuse the embedding table as the model's last layer — a trick called weight tying — and then the table is used by `gather` at the bottom and by a matmul at the top. Both gradients add up in one place, with no special code.
+
+**The ids are checked in one place.** Our `Tensor` stores values in a `Float64Array`, so an ID such as 16 arrives as `16.0` — a JavaScript number, not an integer type. Doubles hold every whole number exactly, so `16.0` is a safe row number. An id outside `[0, vocabSize)` is not: reading past the end of a `Float64Array` gives `undefined`, which becomes `NaN`, which spreads through the network without a sound. So `gather` throws instead, with a message that says the id is out of range. A fractional id such as `16.7` throws too — something upstream broke, and guessing a row would hide it.
+
+One note on the name. Our `gather` is what PyTorch writes as `table[ids]`, the lookup inside its `nn.Embedding`. PyTorch's own `torch.gather` is a different operation (it picks one element per position along an axis), so its documentation will not match ours.
+
+---
+
+# Hand the batch to the next layer
+
+The embedding's output is `[batch, seq, dModel]` — `[2, 4, 4]` for our two sentences. Look back at Figure 4: after the lookup comes "the rest of the network", and it ends by turning every token's vector into one score per vocabulary token. That is Chapter 13's `Linear` layer: `Linear(4, 23)`, four numbers in and 23 scores out, one for each token Chapter 17 learned.
+
+```text
+x               [2, 4, 4]       two sentences, four tokens, four numbers per token
+Linear(4, 23)                   expected  →  [2, 4, 23]
+```
+
+With the `matMul` you wrote in Chapter 10, what comes back is an error:
+
+```text
+matMul requires 2-D tensors; got [2,4,4] and [4,23]
+```
+
+Nothing is wrong with the layer. `TensorValue.matMul` calls Chapter 04's 2-D `matMul`, and that refuses anything that is not a plain matrix. Every network we have trained so far took one row per example, `[batch, features]`, so the limit never showed. A sentence is not one row. It is a stack of rows.
+
+The same wall stands in front of almost every chapter still to come:
+
+| The transformer needs | First in |
+|---|---|
+| `Linear` on `[batch, seq, dModel]` | Ch 22, 25, 30 |
+| attention scores `Q @ Kᵀ` on `[batch, seq, dHead]` | Ch 22, 23 |
+
+So before we leave the embedding, the layer after it has to learn to read its output.
+
+## A sentence is a stack of rows
+
+Look at Figure 3 again. Read the shape `[2, 4, 4]` from the right: the last axis holds one token's numbers, the axis before it says which token, and the first axis says which sentence. So `[2, 4, 4]` is two `[4, 4]` matrices stacked — or, if you forget which sentence a row came from, eight rows of four.
+
+Both readings matter, for different layers. A `Linear` layer treats every token the same way, so for it the tensor is eight rows of four. Attention (Chapter 22) compares the tokens of one sentence with each other and never with another sentence's, so for it the tensor is two separate matrices.
+
+---
+
+# A matrix multiply only sees the last two axes
+
+Chapter 04's definition, `Z[i][j] = Σₖ A[i][k] · B[k][j]`, touches two axes of each operand: the rows of `A`, the columns of `B`, and the shared `k` between them. Put more axes in front and they say only *which problem this is*. The problems never mix:
+
+$$\boxed{\; Z[b, i, j] \;=\; \sum_k A[b, i, k]\; B[b, k, j] \;}$$
+
+For each batch entry `b`, an ordinary 2-D matmul — and no term ever reads across two values of `b`. With two leading axes, as in Chapter 23's `[batch, heads, seq, dHead]`, `b` becomes a pair (sentence, head) and the rule stays the same.
+
+The forward pass already exists. Chapter 04's `matMulBatch` in `src/tensor/linalg.ts` does exactly this for two stacks with the same leading axes. What is missing is the graph version: a `TensorValue` node with a backward.
+
+Two cases come up, and the transformer needs both:
+
+```text
+a pair of stacks    [2, 3, 4] @ [2, 4, 5]  →  [2, 3, 5]    each entry has its own right-hand matrix
+a shared matrix     [2, 3, 4] @    [4, 5]  →  [2, 3, 5]    every entry uses the same one
+```
+
+Attention's `Q @ Kᵀ` is the first case: each sentence's queries meet that sentence's keys. A `Linear` layer is the second: every sentence goes through the same weights.
+
+Here is the first case on a small demonstration, built so that one entry is something you already know. Entry 0 is Chapter 10's GRAPH 2; entry 1 is new:
+
+```text
+A [2, 2, 3]                    B [2, 3, 4]
+
+entry 0   [ 1  2  3 ]          [ 1   2   3   4 ]
+          [ 4  5  6 ]          [ 5   6   7   8 ]
+                               [ 9  10  11  12 ]
+
+entry 1   [ 1  0  1 ]          [ 1   1   1   1 ]
+          [ 0  2  0 ]          [ 1   1   1   1 ]
+                               [ 1   1   1   1 ]
+```
+
+<div align="center">
+  <img src="../assets/ch-18/matmul-per-entry.svg" alt="A diagram of one batched matrix multiply split into its two entries. The headline reads A [2, 2, 3] at B [2, 3, 4] gives Z [2, 2, 4], with the subtitle a matmul only looks at the last two axes, the leading axis is a list of separate problems. Two horizontal bands follow, one per entry, each with an amber label on the left. The top band, labelled entry 0 and noted Chapter 10's numbers, shows the blue 2 by 3 matrix A[0] holding 1, 2, 3 and 4, 5, 6, times the blue 3 by 4 matrix B[0] holding 1 to 12 row by row, equals the green 2 by 4 matrix Z[0] holding 38, 44, 50, 56 and 83, 98, 113, 128. The bottom band, labelled entry 1 and noted new numbers, shows A[1] holding 1, 0, 1 and 0, 2, 0, times B[1] holding all ones, equals Z[1] holding 2 in all eight cells. Above each matrix is its own shape, [2, 3], [3, 4] and [2, 4], in both bands. A dashed red line runs between the bands, labelled no term ever reads across entries. Beneath is the rule Z[b, i, j] equals the sum over k of A[b, i, k] times B[b, k, j], b only says which problem, and a footer: Z[b] equals A[b] at B[b], one ordinary matmul per entry, and entry 1 changed nothing in entry 0." />
+</div>
+
+*Figure 7: a matmul only reads the last two axes. Entry 0 is Chapter 10's product, untouched, and entry 1 is a separate problem that never reads across the line.*
+
+Entry 0 is Chapter 10's `[[38, 44, 50, 56], [83, 98, 113, 128]]`, untouched. In entry 1 every cell is `1·1 + 0·1 + 1·1 = 2` or `0·1 + 2·1 + 0·1 = 2`. Entry 1 changed nothing in entry 0. That is all a leading axis means.
+
+---
+
+# The backward pass, one entry at a time
+
+Since the entries never touch, each entry's gradient is Chapter 10's formula applied to that entry alone:
+
+$$\frac{\partial L}{\partial A}[b] = \frac{\partial L}{\partial Z}[b] \; @ \; B[b]^{\mathsf T} \qquad\qquad \frac{\partial L}{\partial B}[b] = A[b]^{\mathsf T} \; @ \; \frac{\partial L}{\partial Z}[b]$$
+
+With `L = sum(Z)` every upstream gradient is 1, and the example gives:
+
+```text
+A.grad [2, 2, 3]               B.grad [2, 3, 4]
+
+entry 0   [ 10  26  42 ]       [ 5  5  5  5 ]     Chapter 10 again: A's entries are the
+          [ 10  26  42 ]       [ 7  7  7  7 ]     row sums of B (10 = 1+2+3+4), B's rows
+                               [ 9  9  9  9 ]     the column sums of A (5 = 1+4)
+
+entry 1   [  4   4   4 ]       [ 1  1  1  1 ]     a row of all-ones B sums to 4;
+          [  4   4   4 ]       [ 2  2  2  2 ]     the columns of [[1,0,1],[0,2,0]]
+                               [ 1  1  1  1 ]     sum to 1, 2, 1
+```
+
+Every number here was checked against finite differences, and the exercise checks them again.
+
+The place this goes wrong is the little `ᵀ`. In Chapter 10, `transpose(B)` with no axes reversed every axis, which for a matrix is the transpose. For a stack it is not. Take shapes where every size is different:
+
+<div align="center">
+  <img src="../assets/ch-18/swap-last-two.svg" alt="A diagram contrasting two ways to transpose a stack of matrices. The headline reads for a stack, B transposed means swap the last two axes, with the subtitle the backward pass needs dA[b] equals dZ[b] at B[b] transposed, each entry's own matrix, transposed. At the top is B of shape [2, 4, 5], read as [batch, rows, cols]: two blank 4 by 5 grids side by side, entry 0 in blue and entry 1 in amber. A red arrow leads down-left to transpose(B), reverse all axes, giving shape [5, 4, 2], read as [cols, rows, batch], marked with a red cross. It is drawn as five 4 by 2 grids labelled 0 to 4, each with one blue column and one amber column, annotated the batch axis has moved to the end, meaningless, every matrix now holds a column from each entry. A green arrow leads down-right to transpose(B, [0, 2, 1]), swap the last two, giving shape [2, 5, 4], read as [batch, cols, rows], marked with a green tick. It is drawn as two 5 by 4 grids, entry 0 all blue and entry 1 all amber, annotated each 4 by 5 matrix becomes 5 by 4, and each one still belongs to a single entry. A footer reads: dA equals dZ at B transposed with dZ [2, 3, 5], and dZ at [5, 4, 2] gives matMulBatch inner dims mismatch: 5 vs 4; with uneven sizes the mistake is loud, with equal sizes it can pass silently." />
+</div>
+
+*Figure 8: reversing every axis sends the batch axis to the end, so each "matrix" mixes both entries; swapping only the last two turns each 4 × 5 matrix into a 5 × 4 one and keeps the entries apart.*
+
+So `Bᵀ` here means *swap the last two axes and leave the leading ones alone*: `transpose(B, [0, 2, 1])` for three axes, `[0, 1, 3, 2]` for four. With sizes as uneven as these, the mistake is loud — `matMulBatch` stops with `matMulBatch inner dims mismatch: 5 vs 4`. With equal sizes it can pass silently, so every test shape in this chapter is lopsided.
+
+The shapes confirm it, the way Chapter 10 taught:
+
+```text
+A [2, 3, 4]     B [2, 4, 5]     Z [2, 3, 5]     dZ [2, 3, 5]
+
+dA must be [2, 3, 4]:    dZ [2, 3, 5]  @  Bᵀ [2, 5, 4]   =  [2, 3, 4]   ✓
+dB must be [2, 4, 5]:    Aᵀ [2, 4, 3]  @  dZ [2, 3, 5]   =  [2, 4, 5]   ✓
+```
+
+---
+
+# One weight, shared by every sentence
+
+Now the second case. Keep the same `A`, but give both entries Chapter 10's `B` as one shared `[3, 4]` matrix. Call it `W`:
+
+```text
+Z [2, 2, 4]  =  A [2, 2, 3]  @  W [3, 4]
+
+entry 0   [ 38  44   50   56 ]     as before
+          [ 83  98  113  128 ]
+
+entry 1   [ 10  12   14   16 ]     [1, 0, 1] adds rows 0 and 2 of W:   1+9, 2+10, 3+11, 4+12
+          [ 10  12   14   16 ]     [0, 2, 0] doubles row 1:             2·5, 2·6,  2·7,  2·8
+```
+
+The forward is no harder. The backward raises a question the first case did not. `W` is one tensor, yet each entry computes its own contribution `A[b]ᵀ @ dZ[b]`:
+
+```text
+entry 0 says   [ 5  5  5  5 ]          entry 1 says   [ 1  1  1  1 ]
+               [ 7  7  7  7 ]                         [ 2  2  2  2 ]
+               [ 9  9  9  9 ]                         [ 1  1  1  1 ]
+```
+
+`W.grad` has room for one `[3, 4]`. You met this question earlier in this chapter: a row of the embedding table picked by two ids collected **both** gradients. It is Chapter 08's rule for a number used twice, the `+=`, and Chapter 10's for a tensor copied by broadcasting. `W` is used once per entry, so it collects all of them:
+
+$$\boxed{\; \frac{\partial L}{\partial W} \;=\; \sum_b A[b]^{\mathsf T} \; @ \; \frac{\partial L}{\partial Z}[b] \;}$$
+
+<div align="center">
+  <img src="../assets/ch-18/shared-weight-sum.svg" alt="A three-frame animation of the backward pass for a weight shared by both batch entries. The headline reads one W shared by every entry, its gradient is the sum over the entries, with the subtitle Z equals A at W with A [2, 2, 3] and one shared W [3, 4], Chapter 10's B, and L equals sum(Z), so dZ is all ones. On the left of each frame an entry's contribution is computed: A[b] transposed, shape [3, 2], times dZ[b], shape [2, 4], equals a [3, 4] contribution. A red arrow labelled plus-equals carries it into W.grad, a 3 by 4 grid on the right. The first frame is headed before backward, W.grad is all zeros: every W.grad cell holds 0 in faint grey, the left-hand grids are empty, and the note reads each entry b will hand W its own A[b] transposed at dZ[b]. The second frame is headed entry 0 adds A[0] transposed at dZ[0] into W.grad. A[0] transposed holds 1, 4 / 2, 5 / 3, 6 and dZ[0] is all ones. The red contribution has rows of 5s, 7s and 9s, noted as row sums of A[0] transposed such as 1 + 4 = 5. W.grad turns red holding rows of 5s, 7s and 9s, marked 0 + 5, 0 + 7 and 0 + 9. The third frame is headed entry 1 adds A[1] transposed at dZ[1] on top of it. A[1] transposed holds 1, 0 / 0, 2 / 1, 0 and the contribution has rows of 1s, 2s and 1s. W.grad becomes rows of 6s, 9s and 10s, marked 5 + 1, 7 + 2 and 9 + 1 and labelled entry 0 + entry 1. A footer reads: W is used once per entry, so its gradient is the sum over entries, the sum over b of A[b] transposed at dZ[b], and the scatter-add rule again: a tensor used twice gets both gradients added." />
+</div>
+
+*Figure 9: W is used once per entry, so its gradient is the sum of both contributions: rows of 5, 7, 9 plus rows of 1, 2, 1 give 6, 9, 10, the same `+=` as the embedding row looked up twice.*
+
+```text
+W.grad [3, 4]   =   [  6   6   6   6 ]     5 + 1
+                    [  9   9   9   9 ]     7 + 2
+                    [ 10  10  10  10 ]     9 + 1
+```
+
+Check it another way. A shared matrix cannot tell which sentence a row came from, so flatten `A`'s leading axis and treat it as four plain rows:
+
+```text
+A as [4, 3]    [ 1  2  3 ]
+               [ 4  5  6 ]          Aᵀ @ ones([4, 4]) — each row is a column sum of A:
+               [ 1  0  1 ]          1+4+1+0 = 6     2+5+0+2 = 9     3+6+1+0 = 10     ✓
+               [ 0  2  0 ]
+```
+
+The same 6, 9 and 10, through the 2-D formula you already trust. (And `A.grad` is `dZ[b] @ Wᵀ` per entry — the row sums of `W`, `[10, 26, 42]`, in every row of both entries.) If you keep only one entry's contribution instead of the sum, the gradient has the right shape and the wrong size, and nothing complains.
+
+## Two ways to build it
+
+Those two checks are also the two ways to write the method.
+
+**(a) Broadcast, then sum back.** Copy the shared matrix once per entry (Chapter 03's `broadcast` turns `[3, 4]` into `[2, 3, 4]`), run `matMulBatch`, and in backward pass each contribution through `sumToShape` with its parent's shape. Chapter 10 already told you what a copy does in backward, and `sumToShape` already knows how to sum an extra leading axis away. One route covers both cases: for a pair of stacks `sumToShape` is a no-op. The cost is that the shared matrix is copied once per entry.
+
+**(b) Flatten, multiply, reshape.** When the right-hand operand is 2-D, reshape the left one into rows (`[2, 2, 3]` → `[4, 3]`), take the 2-D path you already have, and reshape the result back to `[2, 2, 4]`. Nothing is copied, and the sum over the batch happens inside the 2-D matmul's own sum over rows. This covers only the shared case; the pair of stacks still needs `matMulBatch`.
+
+Either passes the tests. Choose one, and write which in `matMul`'s JSDoc — there is a place for it.
+
+---
+
+# And Linear comes almost for free
+
+Chapter 13's forward pass is one line: multiply `x` by the transposed weight, add the bias. Read it with a batch of sentences in mind:
+
+```text
+x                      [2, 3, inputDim]
+weight.transpose()        [inputDim, outputDim]     a shared 2-D matrix — the second case
+bias                                [outputDim]     broadcast over [2, 3, outputDim]
+```
+
+Once your `matMul` handles a shared 2-D operand, that line works on any number of leading axes and `linear.ts` needs no change. The bias needs nothing new either: `add` broadcasts `[outputDim]` across `[2, 3, outputDim]`, and `sumToShape` folds its gradient down two leading axes where Chapter 13 folded one.
+
+`weight.transpose()` with no axes still reverses every axis, and that is still right, because the weight is 2-D. It is the one line to revisit if a weight ever has three axes.
+
+Here is Chapter 13's hand-set layer — rows `sat [1, 0]`, `ran [0, 1]`, `flew [0.5, 0.5]`, bias `[0, 0, 1.5]` — on two sentences of three tokens, two features each:
+
+```text
+x [2, 3, 2]                      y [2, 3, 3]
+
+sentence 0    [ 1  2 ]    →      [ 1  2  3   ]     Chapter 12's logits
+              [ 0  0 ]    →      [ 0  0  1.5 ]     only the bias is left
+              [ 5  6 ]    →      [ 5  6  7   ]
+sentence 1    [ 1  0 ]    →      [ 1  0  2   ]
+              [ 0  1 ]    →      [ 0  1  2   ]
+              [ 2  2 ]    →      [ 2  2  3.5 ]
+```
+
+Every token row gets exactly the answer it would get on its own. After `y.sum().backward()`:
+
+```text
+b.grad   =   [ 6  6  6 ]          six token positions, a 1 from each
+W.grad   =   [ 9  11 ]            every row is the sum of all six token rows:
+             [ 9  11 ]            1+0+5+1+0+2 = 9      2+0+6+0+1+2 = 11
+             [ 9  11 ]
+x.grad   =   [ 1.5  1.5 ]         for every token — the column sums of W
+```
+
+Chapter 13's test with four rows gave `b.grad = [4, 4, 4]`. Same sum, more rows.
+
+If you chose route (a) and would rather not copy the weight once per sentence, `Linear.forward` can do route (b) itself: reshape `x` to `[-1, inputDim]` with the graph's `reshape`, run the 2-D line, reshape to `[...leading, outputDim]`. The tests accept both.
+
+## Where these shapes go next
+
+```text
+Ch 22   Q, K, V      three Linear layers on [batch, seq, dModel]
+        scores       Q [batch, seq, dHead]  @  Kᵀ [batch, dHead, seq]  →  [batch, seq, seq]
+        output       weights [batch, seq, seq]  @  V [batch, seq, dHead]
+Ch 23   the same with heads: [batch, numHeads, seq, dHead] — two leading axes
+Ch 25   the feed-forward block: two Linear layers on [batch, seq, dModel]
+Ch 30   the vocabulary head: [batch, seq, dModel] → [batch, seq, vocabSize]
+```
+
+---
+
+# Build it
+
+Work in this order. Each step has its own tests, and `-t` runs one block at a time.
+
+**1. `TensorValue.gather(ids)`** in [`src/autograd/grad.ts`](../../src/autograd/grad.ts) — the lookup. Forward copies one row per id into an output of shape `[...ids.shape, dModel]`. Backward starts from zeros in the table's shape and adds each block of `out.grad` into its row, then hands the result to `accumulate`. An id outside the table, or not a whole number, throws "out of range". Checkpoint: `bun test src/autograd/grad.test.ts -t gather` — a row picked twice holds the sum, a row never picked holds zeros.
+
+**2. `Embedding`** in [`src/nn/embedding.ts`](../../src/nn/embedding.ts):
+
+- **`constructor(vocabSize, dModel)`** — create `weight.shape = [vocabSize, dModel]` using small random values. The whole table is one trainable `TensorValue`.
+- **`forward(ids)`** — one call to `gather` on the table. Input is `[batch, seq]` and output is `[batch, seq, dModel]`. The forward pass is a lookup, not a matrix multiplication.
+- **`parameters()`** — return `[this.weight]`. The entire embedding table is one trainable parameter.
+
+Checkpoint: `bun test src/nn/embedding.test.ts`.
+
+**3. `TensorValue.matMul(other)`** in `grad.ts` — replace the 2-D body. The pair of stacks uses `matMulBatch`; the shared case uses route (a) or (b). The backward transposes the last two axes only — a small helper that builds that permutation for any rank will be called constantly in Part 5. Checkpoint: `bun test src/autograd/grad.test.ts -t "leading"` — entry 0 gives Chapter 10's numbers, the shared `W.grad` rows are 6, 9 and 10, and Chapter 10's 2-D tests still pass.
+
+**4. `Linear`** — run `bun test src/nn/linear.test.ts`. With the shared case handled in `matMul`, its *Ch 18* block passes with no edit to `linear.ts`. Checkpoint: `b.grad = [6, 6, 6]` and every `W.grad` row `[9, 11]`.
+
+---
+
+# What to implement
+
+| Symbol | File | Description |
+|---|---|---|
+| `TensorValue.gather(ids)` | `grad.ts` | Rows of the table by id, shape `[...ids.shape, dModel]`. Scatter-add backward. Throws "out of range" for a bad id. |
+| `Embedding` constructor | `embedding.ts` | A `[vocabSize, dModel]` table of small random numbers, wrapped once as one `TensorValue`. |
+| `Embedding.forward(ids)` | `embedding.ts` | `[batch, seq]` → `[batch, seq, dModel]`, through `gather`. |
+| `Embedding.parameters()` | `embedding.ts` | `[this.weight]`. |
+| `TensorValue.matMul(other)` | `grad.ts` | Any leading axes: a pair of stacks, or a shared 2-D operand. Backward swaps the last two axes only; a shared operand's gradient is summed over the leading axes. |
+| `Linear.forward(x)` | `linear.ts` | `[..., inputDim]` → `[..., outputDim]`. Usually no change once `matMul` is upgraded. |
 
 ---
 
@@ -403,19 +690,25 @@ Our `Tensor` stores values in a `Float64Array`, so an ID such as 16 arrives as a
 
 ```bash
 bun test src/nn/embedding.test.ts
+bun test src/autograd/grad.test.ts -t "Ch 18"
+bun test src/nn/linear.test.ts
 bun run exercises/ch-18-embeddings.ts
 ```
 
 The important checks are:
 
 ```text
-same ID            → same vector
-[batch, seq]       → [batch, seq, dModel]
-unused row         → no gradient from this batch
-same ID twice      → gradients are added
+same ID                    → same vector
+[batch, seq]               → [batch, seq, dModel]
+unused row                 → no gradient from this batch
+same ID twice              → gradients are added
+id outside the table       → an error, not NaN
+entry b of a stacked matmul → the 2-D matmul of entry b
+a shared weight            → the sum of every entry's gradient
+Linear on [2, 3, 2]        → each token row as if it were alone
 ```
 
-A numerical gradient check should also agree with the analytic backward pass.
+A numerical gradient check must agree with every analytic backward pass in this chapter: `gather`, `matMul` four ways (a pair of stacks, a shared matrix, four axes, and attention's `Q @ Kᵀ` through a transpose), and `Linear`'s input and weight. The checks weight the output with an uneven fixed gradient before summing, so a mix-up between rows or batch entries cannot hide behind an upstream of all ones. A shape test tells you that you produced something of the right size. Only finite differences tell you it is the right thing.
 
 ---
 
@@ -423,25 +716,19 @@ A numerical gradient check should also agree with the analytic backward pass.
 
 You should now be able to answer:
 
-**Why can't we feed token IDs directly to the model?** Because IDs are labels, not meaningful numerical quantities.
-
-**Why did we try one-hot?** It removes the fake numerical ordering.
-
-**Why isn't one-hot our final representation?** Every pair of one-hot vectors is equally far apart, so it cannot express that some tokens are more alike than others.
-
-**Why does multiplying by a one-hot vector amount to a lookup?** Every row but one gets multiplied by zero, so the result is just the surviving row — which means the multiply itself is unnecessary.
-
-**What is an embedding?** A learned vector associated with each token ID, stored as one row of a `[vocabSize, dModel]` table.
-
-**What is `dModel`, and how is it different from `vocabSize`?** `dModel` is how many numbers represent one token, chosen by the model designer. `vocabSize` is how many distinct tokens exist, chosen by BPE.
-
-**What does `[batch, seq, dModel]` mean?** Examples × token positions × numbers per token.
-
-**If the vectors are learned, what is in the table before training?** Random numbers. The table is created by the constructor and changed by training, not built by it.
-
-**Where does the loss come from, when nobody labelled the tokens?** From the prediction task. The target is the next token that actually appears in the training text, which the text supplies for free.
-
-**What happens when a token appears twice in a batch?** Both gradient contributions are added to the same row, not overwritten.
+1. Why can't we feed token IDs directly to the model?
+2. Why did we try one-hot, and why isn't it our final representation?
+3. Why does multiplying by a one-hot vector amount to a lookup — and why not just do that multiply?
+4. What is an embedding, and what is in the table before training?
+5. What is `dModel`, and how is it different from `vocabSize`?
+6. What does `[batch, seq, dModel]` mean?
+7. Where does the loss come from, when nobody labelled the tokens?
+8. A token appears twice in a batch. What does its row's gradient look like, and what would writing instead of adding give?
+9. Why do the ids get no gradient, and what should an id outside the table do?
+10. A tensor has shape `[2, 4, 4]`. Which axis does a `Linear` layer change, and why does it not matter which sentence a row came from?
+11. What is `Bᵀ` for `B` of shape `[2, 4, 5]`? What does reversing all the axes give instead?
+12. A weight is used by two batch entries. What is its gradient, and where in this chapter did you meet the same rule first?
+13. Attention's `Q @ Kᵀ` is a pair of stacks, not a shared matrix. What would go wrong if one sentence's keys were shared with another's queries?
 
 ---
 
@@ -460,7 +747,21 @@ learned vector
 So the first part of our language-model input pipeline is now:
 
 ```text
-text  →  BPE  →  token IDs  →  embeddings
+text  →  BPE  →  token IDs  →  embeddings  →  [batch, seq, dModel]
+```
+
+And the layers after it can read that shape, because a matrix multiply sees only the last two axes — every axis in front of them is a list of separate problems.
+
+Underneath both halves of the chapter is one rule from Chapter 08, met for the third and fourth time:
+
+```text
+a value used once          →   one gradient
+a value used many times    →   the sum of the gradients of every use
+
+Ch 08    a number used twice              +=
+Ch 10    a tensor copied by broadcast     sumToShape
+Ch 18    a row picked by several ids      scatter-add
+Ch 18    a weight shared by a batch       Σ over the leading axes
 ```
 
 There is still one missing piece. The embedding tells the model **what** token is there, but not **where** it is. The vector for `low` is the same whether `low` appears at position 1 or position 20, and the transformer needs to know the difference. That's the problem Chapter 19 will solve.

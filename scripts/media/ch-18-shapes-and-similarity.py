@@ -63,8 +63,11 @@ ARROW = ('  <defs><marker id="a" markerWidth="9" markerHeight="9" refX="8" refY=
          'orient="auto"><path d="M0,0 L8,3.5 L0,7 Z" fill="%s"/></marker></defs>' % BLUE_S)
 
 # ══════════════════ FIGURE — batch-shapes.svg ══════════════════
-# The chapter's two example sequences.
-BATCH = [[16, 4, 22, 11], [16, 8, 31, 11]]
+# The chapter's two example sequences, both real Ch 17 encodings (vocabSize 23):
+#   "low lower"   ->  [16, 4, 22, 11]     low  ' '  lowe  r
+#   "low lowest"  ->  [16, 4, 16, 18]     low  ' '  low   est
+BATCH = [[16, 4, 22, 11], [16, 4, 16, 18]]
+assert all(0 <= i < 23 for row in BATCH for i in row), "every id must be a row of the 23-row table"
 BSZ, SEQ, DM = len(BATCH), len(BATCH[0]), 4
 
 g = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 340" width="720" height="340">',
