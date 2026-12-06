@@ -10,6 +10,14 @@
  * Chapter: 10 — Tensor Autograd Bridge
  * Doc:     docs/part-2-autodiff/ch-10-tensor-autograd-bridge.md
  *
+ * Upgraded in Chapter 18a — The Autograd Upgrade
+ * Doc:     docs/part-4-tokenizer-and-inputs/ch-18a-autograd-upgrade.md
+ *   - matMul learns leading (batch) axes: [..., m, k] @ [..., k, n]
+ *   - six elementwise ops: sub, div, exp, log, sqrt, pow
+ *   - gather: pick rows of a table by integer id (the embedding lookup),
+ *     with a scatter-add backward
+ * Look for the "CHAPTER 18a" banner below the transpose method.
+ *
  * ──────────────────────────────────────────────────────────────────────────
  * HOW TO READ THIS FILE
  * ──────────────────────────────────────────────────────────────────────────
@@ -85,10 +93,16 @@
  *   tensor/creation.ts zeros, ones, fullLike
  *   autograd/engine.ts topoSortTensor            ← the Ch 10 sort in engine.ts
  *   utils/numerical.ts numericalGradientTensor   ← the referee for the checks
+ *
+ * Chapter 18a adds, all already built and tested in Part 1:
+ *   tensor/ops.ts      sub, div                  ← the forward of sub / div
+ *   tensor/math.ts     exp, log, sqrt, pow       ← the forward of the unary ops
+ *   tensor/linalg.ts   matMulBatch               ← the forward of an N-D matMul
  */
 import {
-  add, broadcast, matMul, mean, mul, mulScalar, ones, reshape, sum,
-  transpose, unsqueeze, type Tensor,
+  add, broadcast, createTensor, div, exp, log, matMul, matMulBatch, mean, mul,
+  mulScalar, ones, pow, reshape, sqrt, sub, sum, transpose, unsqueeze,
+  type Tensor,
 } from "../tensor/index.ts";
 import { topoSortTensor } from "./engine.ts";
 import { numericalGradientTensor } from "../utils/numerical.ts";
@@ -119,6 +133,30 @@ function invertPermutation(axes: number[]): number[] {
     inv[axes[i]!] = i;
   }
   return inv;
+}
+
+/**
+ * The permutation that swaps the LAST TWO axes and leaves every leading axis
+ * where it is: the transpose of each matrix in a stack. Pass it to
+ * `transpose(t, axes)`.
+ *
+ *     ndim 2  →  [1, 0]           a plain matrix: the same as reversing all
+ *     ndim 3  →  [0, 2, 1]        [batch, seq, dHead]  → [batch, dHead, seq]
+ *     ndim 4  →  [0, 1, 3, 2]     [batch, heads, seq, dHead] → [.., dHead, seq]
+ *
+ * Ch 18a's matMul backward needs it (Bᵀ for a stack), and Part 5 will call it
+ * for every Kᵀ in attention. Reversing all axes is only right for ndim 2:
+ * for [2, 4, 5] it gives [5, 4, 2], which moves the batch axis to the end.
+ */
+export function swapLastTwoAxes(ndim: number): number[] {
+  if (ndim < 2) {
+    throw new Error(`swapLastTwoAxes needs at least 2 axes; got ${ndim}`);
+  }
+  // Start from the identity [0, 1, …, ndim−1], then exchange the last two.
+  const axes = Array.from({ length: ndim }, (_, axis) => axis);
+  axes[ndim - 2] = ndim - 1;
+  axes[ndim - 1] = ndim - 2;
+  return axes;
 }
 
 /**
@@ -416,17 +454,100 @@ export class TensorValue {
    *
    * Section 8 derives the 10 and the 5 cell by cell. If either number
    * surprises you, re-read it before writing this method.
+   *
+   * ── CH 18a UPGRADE: ANY NUMBER OF LEADING AXES ──────────────────────────
+   * Up to Ch 17 this method was 2-D only: `matMul` from Ch 04 throws on
+   * anything else, so a sentence batch [batch, seq, dModel] could not pass
+   * through it. Chapter 18a's doc walks the upgrade.
+   *
+   * A matmul only ever looks at the LAST TWO axes. Everything in front is a
+   * list of independent problems:
+   *
+   *     Z[b, i, j]  =  Σₖ A[b, i, k] · B[b, k, j]
+   *
+   * Two cases must work (the tests check both, plus plain 2-D):
+   *
+   *   1. a pair of stacks   [2,3,4] @ [2,4,5] → [2,3,5]    attention, Ch 22
+   *      each batch entry has its own right-hand matrix
+   *   2. a shared matrix    [2,3,4] @ [4,5]   → [2,3,5]    Linear, Ch 13/22
+   *      every batch entry is multiplied by the same 2-D matrix
+   *
+   * Backward, per batch entry, is still dA = dZ @ Bᵀ and dB = Aᵀ @ dZ —
+   * with ᵀ swapping ONLY the last two axes (reversing all of [2,4,5] gives
+   * [5,4,2], which is not a transpose of anything you want).
+   *
+   * In case 2 the shared matrix was used once per batch entry, so its
+   * gradient is the SUM of the per-entry contributions — Ch 10's "used in
+   * many places → collects the sum". Either route gets you there:
+   *   (a) broadcast the shared operand up to the batch shape, matMulBatch,
+   *       and sumToShape each contribution back down (one route, both cases)
+   *   (b) flatten the leading axes into rows, 2-D matMul, reshape back (the
+   *       sum over the batch then happens inside the 2-D matmul's own sum)
+   *
+   * ROUTE CHOSEN: (b) for a shared matrix, `matMulBatch` for a pair of stacks.
+   *   - Shared [..., m, k] @ [k, n]: reshape A to [rows, k], one 2-D matMul,
+   *     reshape to [..., m, n]. Nothing is copied per batch entry, and in
+   *     backward dW = Aᵀ @ dZ over ALL rows already is Σ_b A[b]ᵀ @ dZ[b].
+   *     Plain 2-D @ 2-D is this case with no leading axes, so Ch 10's tests
+   *     take this path unchanged.
+   *   - Pair of stacks [..., m, k] @ [..., k, n] (same rank, same leading
+   *     axes): `matMulBatch` forward; backward the same two formulas with
+   *     `swapLastTwoAxes` as the ᵀ. Each contribution already has its
+   *     parent's shape, so no sumToShape.
+   *   Anything else (a 1-D operand, ranks that differ with B not 2-D) throws.
+   *
+   * ✅ CHECKPOINT (doc's numbers): A [2,2,3] = [GRAPH 2's A ; [[1,0,1],[0,2,0]]]
+   *    times GRAPH 2's B [3,4], shared. After L = sum(Z): B.grad rows are
+   *    all 6s, all 9s, all 10s — Ch 10's 5/7/9 plus the second entry's 1/2/1.
    */
   matMul(other: TensorValue): TensorValue {
-    const out = new TensorValue(matMul(this.data, other.data));
-    out._inputs = [this, other];
-    out._backward = () => {
-      // dA = dZ @ Bᵀ,  dB = Aᵀ @ dZ.  In 2-D both contributions already have
-      // their parent's exact shape, so no sumToShape is needed here.
-      accumulate(this, matMul(out.grad!, transpose(other.data)));
-      accumulate(other, matMul(transpose(this.data), out.grad!));
-    };
-    return out;
+    const left = this.data;
+    const right = other.data;
+
+    // ── A shared 2-D right-hand matrix: Linear's case (and plain 2-D) ───────
+    if (right.ndim === 2 && left.ndim >= 2) {
+      const innerDim = left.shape[left.ndim - 1]!;   // k
+      const outDim = right.shape[1]!;                // n
+      const rowCount = left.size / innerDim;         // every row of every entry
+      const leftRows = reshape(left, [rowCount, innerDim]);
+
+      // Forward: one 2-D matmul over all rows, then restore the leading axes.
+      // [2, 3, 4] → [6, 4] @ [4, 5] → [6, 5] → [2, 3, 5]
+      // Ch 04's matMul throws here if A's k and W's rows disagree.
+      const outShape = [...left.shape.slice(0, -1), outDim];
+      const out = new TensorValue(reshape(matMul(leftRows, right), outShape));
+      out._inputs = [this, other];
+      out._backward = () => {
+        const gradRows = reshape(out.grad!, [rowCount, outDim]);
+        // dA = dZ @ Wᵀ row by row: [rows, n] @ [n, k] → [rows, k] → A's shape.
+        accumulate(this, reshape(matMul(gradRows, transpose(right)), left.shape));
+        // dW = Aᵀ @ dZ: [k, rows] @ [rows, n] → [k, n]. The matmul's own sum
+        // over rows IS the sum over the batch — W was used by every entry.
+        accumulate(other, matMul(transpose(leftRows), gradRows));
+      };
+      return out;
+    }
+
+    // ── A pair of stacks: each entry has its own right-hand matrix ──────────
+    if (left.ndim === right.ndim && left.ndim > 2) {
+      // matMulBatch checks the inner sizes and that the leading axes agree.
+      const out = new TensorValue(matMulBatch(left, right));
+      out._inputs = [this, other];
+      out._backward = () => {
+        // ᵀ swaps the last two axes only: B [2,4,5] → [2,5,4], never [5,4,2].
+        const swap = swapLastTwoAxes(left.ndim);
+        // dA[b] = dZ[b] @ B[b]ᵀ:  [.., m, n] @ [.., n, k] → [.., m, k]
+        accumulate(this, matMulBatch(out.grad!, transpose(right, swap)));
+        // dB[b] = A[b]ᵀ @ dZ[b]:  [.., k, m] @ [.., m, n] → [.., k, n]
+        accumulate(other, matMulBatch(transpose(left, swap), out.grad!));
+      };
+      return out;
+    }
+
+    throw new Error(
+      `matMul expects [..., m, k] @ [k, n] or two stacks of the same rank; ` +
+        `got [${left.shape}] and [${right.shape}]`,
+    );
   }
 
   /**
@@ -632,6 +753,400 @@ export class TensorValue {
       // undefined again undoes it. With axes, invert the permutation.
       const invAxes = axes ? invertPermutation(axes) : undefined;
       accumulate(this, transpose(out.grad!, invAxes));
+    };
+    return out;
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  // CHAPTER 18a — THE AUTOGRAD UPGRADE
+  // Doc: docs/part-4-tokenizer-and-inputs/ch-18a-autograd-upgrade.md
+  //
+  // Six elementwise ops and one lookup. None is new calculus: Ch 07 gave
+  // every derivative, Ch 08 wrote four of them for single numbers, Ch 10
+  // gave the broadcast rule, and Ch 11 gave the recipe for a new primitive:
+  //
+  //   1. forward:  the Part 1 tensor function    → a Tensor
+  //   2. wrap:     const out = new TensorValue(thatTensor)
+  //   3. wire:     out._inputs = [this] or [this, other]
+  //   4. backward: out._backward = () => accumulate(parent, local ⊙ out.grad)
+  //                (binary ops wrap each contribution in sumToShape)
+  //   5. return out
+  // ════════════════════════════════════════════════════════════════════════
+
+  /**
+   * Elementwise subtract with broadcast-aware backward:  out = this − other.
+   *
+   * ── WHERE THE TRANSFORMER USES IT ───────────────────────────────────────
+   * LayerNorm (Ch 20) centres every token: x − mean(x). Ch 12's mseLoss had
+   * to fake it as add(−targets) because this method did not exist.
+   *
+   * ── SCALAR (Ch 08) ──────────────────────────────────────────────────────
+   * Ch 08a's table defines it by COMPOSITION, never as its own primitive
+   * (value.ts never declared it — see the note at the end of that file):
+   *     sub(other) = this.add(other.neg())
+   *
+   * ── TENSOR (Ch 18a) ─────────────────────────────────────────────────────
+   * Forward: `sub(this.data, other.data)` from Ch 03 — it broadcasts.
+   *
+   * Backward: add's router with one sign flipped:
+   *
+   *     ∂out/∂this  = +1        this.grad  += sumToShape( out.grad, this.shape)
+   *     ∂out/∂other = −1        other.grad += sumToShape(−out.grad, other.shape)
+   *
+   * Composition is allowed here too (add, plus a mul by a constant −1 leaf);
+   * the tests check values and gradients, not how many nodes you built.
+   *
+   * ── WORKED TRACE (doc, "Six missing operations") ────────────────────────
+   *     [5, 3] − [2, 7]          =  [3, −4]
+   *     this.grad = [1, 1]          other.grad = [−1, −1]
+   *
+   * broadcast — a row mean [2,1] taken from every entry of its row:
+   *     x = [ 1  2  3 ]    m = [ 2 ]    x − m = [ −1  0  1 ]
+   *         [ 4  6  8 ]        [ 6 ]            [ −2  0  2 ]
+   *     m.grad = [ −3 ]   ← each m was used three times, each time with −1
+   *              [ −3 ]  [2,1]
+   *
+   * ── PITFALL ─────────────────────────────────────────────────────────────
+   * `x.sub(x)` must give x.grad = 0: the +1 and the −1 both land on the same
+   * node and cancel through `accumulate`. Overwrite instead of accumulate and
+   * you get −1. A test checks this.
+   */
+  sub(other: TensorValue): TensorValue {
+    // Forward: Ch 03's broadcasting subtract.
+    const out = new TensorValue(sub(this.data, other.data));
+    out._inputs = [this, other];
+    out._backward = () => {
+      // ∂out/∂this = +1: add's router, unchanged.
+      accumulate(this, sumToShape(out.grad!, this.data.shape));
+      // ∂out/∂other = −1: the same router with the sign flipped. The tensor
+      // library has no neg, so −g is mulScalar(g, −1). Summing then negating
+      // or negating then summing gives the same answer (a sum is linear).
+      accumulate(other, sumToShape(mulScalar(out.grad!, -1), other.data.shape));
+    };
+    return out;
+  }
+
+  /**
+   * Elementwise divide with broadcast-aware backward:  out = this / other.
+   *
+   * ── WHERE THE TRANSFORMER USES IT ───────────────────────────────────────
+   * LayerNorm (Ch 20) divides each centred token by its standard deviation:
+   * (x − mean) / √(var + ε). The divisor is [.., 1] and broadcasts across
+   * the dModel axis, so the sumToShape in backward is load-bearing here.
+   *
+   * ── SCALAR (Ch 08) ──────────────────────────────────────────────────────
+   * Ch 08a's table defines it by COMPOSITION (not declared in value.ts):
+   *     div(other) = this.mul(other.pow(-1))
+   *
+   * ── TENSOR (Ch 18a) ─────────────────────────────────────────────────────
+   * Forward: `div(this.data, other.data)` from Ch 03.
+   *
+   * Backward — the quotient rule, one parent at a time:
+   *
+   *     ∂out/∂this  =  1 / other
+   *     ∂out/∂other = −this / other²
+   *
+   *     this.grad  += sumToShape( out.grad ⊙ (1/other),          this.shape )
+   *     other.grad += sumToShape( out.grad ⊙ (−this / other²),   other.shape)
+   *
+   * (Composition via `this.mul(other.pow(-1))` is fine too, once pow works.)
+   *
+   * ── WORKED TRACE (doc, "Six missing operations") ────────────────────────
+   *     [6, 1] / [3, 4]  =  [2, 0.25]
+   *     this.grad  = 1/b      = [ 0.333333,  0.25   ]
+   *     other.grad = −a/b²    = [−0.666667, −0.0625 ]
+   *
+   * broadcast — divide each row by its own [2,1] scale:
+   *     [ 2  4 ] / [ 2 ]  =  [ 1    2 ]     s.grad = [ −(2+4)/2²  ] = [ −1.5   ]
+   *     [ 6  8 ]   [ 4 ]     [ 1.5  2 ]              [ −(6+8)/4²  ]   [ −0.875 ]
+   *
+   * ── PITFALL ─────────────────────────────────────────────────────────────
+   * The other's derivative is −a/b², NOT −1/b². Square the divisor, keep
+   * the numerator. And x.div(x) must have gradient 0 (1/x − x/x² = 0).
+   */
+  div(other: TensorValue): TensorValue {
+    // Forward: Ch 03's broadcasting divide.
+    const out = new TensorValue(div(this.data, other.data));
+    out._inputs = [this, other];
+    out._backward = () => {
+      const a = this.data;
+      const b = other.data;
+      // ∂out/∂a = 1/b, so a's contribution is g / b. Like mul, the product
+      // is formed at the BROADCAST shape first, then summed to a's shape.
+      accumulate(this, sumToShape(div(out.grad!, b), a.shape));
+      // ∂out/∂b = −a/b²: keep the numerator, square the divisor.
+      // For s [2,1] = [[2],[4]] under a = [[2,4],[6,8]]: −(2+4)/2², −(6+8)/4².
+      const localSlope = mulScalar(div(a, mul(b, b)), -1);
+      accumulate(other, sumToShape(mul(localSlope, out.grad!), b.shape));
+    };
+    return out;
+  }
+
+  /**
+   * Elementwise eˣ.
+   *
+   * ── WHERE IT IS USED ────────────────────────────────────────────────────
+   * Softmax (Ch 11) and logSumExp (Ch 12) are already their own primitives,
+   * so the transformer route does not need this as a graph op. It completes
+   * the set: with exp and log, a formula from a paper can be COMPOSED and
+   * differentiated without a new hand-written backward — the doc's exercise
+   * composes logSumExp from them and checks it against Ch 12's primitive.
+   *
+   * ── SCALAR (Ch 08) ──────────────────────────────────────────────────────
+   *     exp(): Value {
+   *       const out = new Value(Math.exp(this.data), [this], "exp");
+   *       out._backward = () => { this.grad += out.data * out.grad; };
+   *       return out;
+   *     }
+   *
+   * ── TENSOR (Ch 18a) ─────────────────────────────────────────────────────
+   * Forward: `exp(this.data)` from Ch 06.
+   * Backward: exp is its own derivative, so reuse the OUTPUT:
+   *
+   *     this.grad += out.data ⊙ out.grad
+   *
+   * ── WORKED TRACE ────────────────────────────────────────────────────────
+   *     x = [0, 1, 2]  →  [1, 2.718282, 7.389056]  →  x.grad = the same three
+   */
+  exp(): TensorValue {
+    // Forward: Ch 06's elementwise eˣ.
+    const out = new TensorValue(exp(this.data));
+    out._inputs = [this];
+    out._backward = () => {
+      // d(eˣ)/dx = eˣ — already sitting in out.data, so reuse it.
+      accumulate(this, mul(out.data, out.grad!));
+    };
+    return out;
+  }
+
+  /**
+   * Elementwise natural log ln(x).
+   *
+   * ── WHERE IT IS USED ────────────────────────────────────────────────────
+   * As exp: cross-entropy (Ch 12) already has its own primitive. log is
+   * here so log-probabilities can be composed (log(softmax(x)), a custom
+   * loss) and so logSumExp can be rebuilt from parts as a cross-check.
+   *
+   * ── SCALAR (Ch 08) ──────────────────────────────────────────────────────
+   *     log(): Value {
+   *       const out = new Value(Math.log(this.data), [this], "log");
+   *       out._backward = () => { this.grad += (1 / this.data) * out.grad; };
+   *       return out;
+   *     }
+   *
+   * ── TENSOR (Ch 18a) ─────────────────────────────────────────────────────
+   * Forward: `log(this.data)` from Ch 06 (the PURE log — no clipping).
+   * Backward reads the INPUT, not the output:
+   *
+   *     this.grad += out.grad / this.data
+   *
+   * ── WORKED TRACE ────────────────────────────────────────────────────────
+   *     x = [1, 2, 4]  →  [0, 0.693147, 1.386294]  →  x.grad = [1, 0.5, 0.25]
+   *
+   * ── PITFALL ─────────────────────────────────────────────────────────────
+   * log(0) = −Infinity and its slope 1/0 = Infinity: one NaN later every
+   * gradient upstream is poisoned. Guarding is the caller's job (Ch 06).
+   */
+  log(): TensorValue {
+    // Forward: Ch 06's PURE log — log(0) is −Infinity, by design.
+    const out = new TensorValue(log(this.data));
+    out._inputs = [this];
+    out._backward = () => {
+      // d(ln x)/dx = 1/x — the INPUT (x = 4 gives 0.25, not 1/1.386294).
+      accumulate(this, div(out.grad!, this.data));
+    };
+    return out;
+  }
+
+  /**
+   * Elementwise square root √x.
+   *
+   * ── WHERE THE TRANSFORMER USES IT ───────────────────────────────────────
+   * LayerNorm's denominator √(var + ε) (Ch 20), and RMSNorm's √(mean(x²) + ε)
+   * in the modern models after the course.
+   *
+   * ── SCALAR (Ch 08) ──────────────────────────────────────────────────────
+   * None — Ch 08 would have written it as pow(0.5).
+   *
+   * ── TENSOR (Ch 18a) ─────────────────────────────────────────────────────
+   * Forward: `sqrt(this.data)` from Ch 06.
+   * Backward, reusing the OUTPUT (like exp):
+   *
+   *     d√x/dx = 1 / (2√x) = 1 / (2 · out)
+   *     this.grad += out.grad / (2 · out.data)
+   *
+   * ── WORKED TRACE ────────────────────────────────────────────────────────
+   *     x = [1, 4, 9]  →  [1, 2, 3]  →  x.grad = [0.5, 0.25, 0.166667]
+   *
+   * ── PITFALL ─────────────────────────────────────────────────────────────
+   * At x = 0 the slope is 1/0. That, not the forward value, is the reason
+   * LayerNorm adds ε under the root: a constant token has variance 0.
+   */
+  sqrt(): TensorValue {
+    // Forward: Ch 06's elementwise √x.
+    const out = new TensorValue(sqrt(this.data));
+    out._inputs = [this];
+    out._backward = () => {
+      // d√x/dx = 1/(2√x) = 1/(2·out): the OUTPUT, doubled, under the line.
+      accumulate(this, div(out.grad!, mulScalar(out.data, 2)));
+    };
+    return out;
+  }
+
+  /**
+   * Elementwise power xⁿ, for a constant number n.
+   *
+   * ── WHERE THE TRANSFORMER USES IT ───────────────────────────────────────
+   * The variance inside LayerNorm (Ch 20): mean((x − mean)²) — the square is
+   * pow(2). RMSNorm squares too.
+   *
+   * ── SCALAR (Ch 08) ──────────────────────────────────────────────────────
+   *     pow(exponent: number): Value {
+   *       const out = new Value(this.data ** exponent, [this], `**${exponent}`);
+   *       out._backward = () => {
+   *         this.grad += exponent * this.data ** (exponent - 1) * out.grad;
+   *       };
+   *       return out;
+   *     }
+   *
+   * ── TENSOR (Ch 18a) ─────────────────────────────────────────────────────
+   * Forward: `pow(this.data, exponent)` from Ch 06.
+   * Backward, the power rule, reading the INPUT:
+   *
+   *     this.grad += n · x^(n−1) ⊙ out.grad
+   *
+   * The exponent is a plain number, a constant of the graph: one parent,
+   * `out._inputs = [this]`, and no gradient for n.
+   *
+   * ── WORKED TRACE ────────────────────────────────────────────────────────
+   *     x = [1, 2, 3]
+   *     pow(2)   →  [1, 4, 9]            x.grad = [2, 4, 6]
+   *     pow(3)   →  [1, 8, 27]           x.grad = [3, 12, 27]
+   *     pow(−1)  →  [1, 0.5, 0.333333]   x.grad = [−1, −0.25, −0.111111]
+   *     pow(0.5) →  sqrt's numbers       x.grad = [0.5, 0.353553, 0.288675]
+   *
+   * ── PITFALL ─────────────────────────────────────────────────────────────
+   * n − 1, not n. At x = 1 both give the same answer, so a test at x = 1
+   * alone cannot catch it; the tests use 2 and 3 as well.
+   */
+  pow(exponent: number): TensorValue {
+    // Forward: Ch 06's elementwise xⁿ. The exponent is a constant of the
+    // graph, not a node: one parent, and no gradient for n.
+    const out = new TensorValue(pow(this.data, exponent));
+    out._inputs = [this];
+    out._backward = () => {
+      // Power rule, from the INPUT: n · x^(n−1). Not n · xⁿ — the two agree
+      // at x = 1, so only the tests at x = 2 and 3 can tell them apart.
+      const localSlope = mulScalar(pow(this.data, exponent - 1), exponent);
+      accumulate(this, mul(localSlope, out.grad!));
+    };
+    return out;
+  }
+
+  /**
+   * Pick rows of this table by integer id: the embedding lookup.
+   *
+   *     table  [rows, d]   (this)          ids  any shape S, whole numbers
+   *     out    [...S, d]                   out[p] = table[ids[p]]
+   *
+   * More generally a table [rows, ...rest] gives [...S, ...rest]. Ch 18 only
+   * needs the 2-D table: [vocabSize, dModel] with ids [batch, seq] gives
+   * [batch, seq, dModel].
+   *
+   * ── WHERE THE TRANSFORMER USES IT ───────────────────────────────────────
+   * Ch 18's Embedding.forward is this one call on its weight table. It is
+   * the first layer of the GPT (Ch 30): token ids in, vectors out.
+   *
+   * ── THE NAME ────────────────────────────────────────────────────────────
+   * This is PyTorch's `table[ids]` / `index_select(0, ids)` — what
+   * nn.Embedding does. PyTorch's own `torch.gather` is a different
+   * operation (it picks one element per position along an axis).
+   *
+   * ── FORWARD ─────────────────────────────────────────────────────────────
+   * No arithmetic: a copy. For each position p in `ids` (flat, row-major),
+   * copy the d numbers of row ids[p] into block p of the output.
+   *
+   * ── BACKWARD: SCATTER-ADD ───────────────────────────────────────────────
+   * The doc derives it from a matmul you already know: gather(ids) equals
+   * onehot(ids) @ table, so Ch 10 gives table.grad = onehot(ids)ᵀ @ out.grad.
+   * Row r of onehotᵀ has a 1 wherever ids[p] = r, so:
+   *
+   *     table.grad[r]  =  Σ over p with ids[p] = r  of  out.grad[p]
+   *
+   * Start from a zeros tensor of the TABLE's shape, add each out.grad block
+   * into its row, then accumulate. Never build the one-hot itself: at GPT-2
+   * size it is 50,257 multiply-adds per number copied.
+   *
+   * ── WORKED TRACE (doc, "Picking rows") ──────────────────────────────────
+   *     table [5,2]:  the [0.1 0.2]  cat [1.1 1.2]  sat [2.1 2.2]
+   *                   on  [3.1 3.2]  mat [4.1 4.2]
+   *     ids [2,3]  =  [[0, 1, 2], [0, 4, 2]]     "the cat sat", "the mat sat"
+   *     out [2,3,2] = [[0.1 0.2] [1.1 1.2] [2.1 2.2]]
+   *                   [[0.1 0.2] [4.1 4.2] [2.1 2.2]]
+   *
+   *     out.grad   =  the [1 0]  cat [0 1]  sat [2 2]
+   *                   the [3 1]  mat [1 1]  sat [0 4]
+   *     table.grad =  the [4 1]  cat [0 1]  sat [2 6]  on [0 0]  mat [1 1]
+   *                    ↑ 1+3, 0+1             ↑ two uses   ↑ never picked
+   *
+   * ── PITFALLS ────────────────────────────────────────────────────────────
+   * - WRITE instead of ADD: "the" would end with [3 1], losing the first use.
+   * - A row never picked still gets zeros: table.grad has the table's shape.
+   * - `ids` is a plain Tensor, not a TensorValue: an id is a label, and there
+   *   is no "nudge cat by 0.001". No gradient flows to it.
+   * - An id outside [0, rows) must THROW, with a message containing the
+   *   words "out of range". Reading past the buffer gives undefined, then
+   *   NaN, silently.
+   */
+  gather(ids: Tensor): TensorValue {
+    const table = this.data;
+    if (table.ndim < 1) {
+      throw new Error("gather needs a table with at least one axis (its rows)");
+    }
+    const rowCount = table.shape[0]!;              // vocabSize
+    const rowSize = table.size / rowCount;         // dModel (or the product of the rest)
+    const positionCount = ids.size;                // batch · seq
+
+    // Check every id before copying anything: an id past the end would read
+    // undefined from the buffer, become NaN, and spread with no error.
+    for (let position = 0; position < positionCount; position++) {
+      const id = ids.data[position]!;
+      if (!Number.isInteger(id) || id < 0 || id >= rowCount) {
+        throw new Error(
+          `gather: id ${id} at position ${position} is out of range for a table of ${rowCount} rows`,
+        );
+      }
+    }
+
+    // Forward: no arithmetic. Block p of the output is a copy of row ids[p].
+    //   ids [[0,1,2],[0,4,2]]  →  the, cat, sat, the, mat, sat
+    const outValues = new Array<number>(positionCount * rowSize);
+    for (let position = 0; position < positionCount; position++) {
+      const rowStart = ids.data[position]! * rowSize;
+      for (let offset = 0; offset < rowSize; offset++) {
+        outValues[position * rowSize + offset] = table.data[rowStart + offset]!;
+      }
+    }
+    // [...ids.shape, ...the table's shape after its first axis]: [2,3] → [2,3,dModel]
+    const out = new TensorValue(createTensor(outValues, [...ids.shape, ...table.shape.slice(1)]));
+
+    // The ids are labels, not inputs: the table is the only parent.
+    out._inputs = [this];
+    out._backward = () => {
+      const upstream = out.grad!.data;
+      // Start from zeros in the TABLE's shape: a row never picked keeps zeros.
+      const tableGrad = new Array<number>(table.size).fill(0);
+      // Scatter-ADD: each position's block goes back to the row it came from,
+      // and a row picked twice ("the" in both sentences) collects both.
+      for (let position = 0; position < positionCount; position++) {
+        const rowStart = ids.data[position]! * rowSize;
+        for (let offset = 0; offset < rowSize; offset++) {
+          const cell = rowStart + offset;
+          // += never =: writing would keep only the last use of the row.
+          tableGrad[cell] = tableGrad[cell]! + upstream[position * rowSize + offset]!;
+        }
+      }
+      accumulate(this, createTensor(tableGrad, table.shape));
     };
     return out;
   }

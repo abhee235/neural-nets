@@ -179,7 +179,8 @@ Do not consider a chapter complete until the gate passes:
 |----|-------|--------|-------------|
 | 16 | Char Tokenizer | `tokenizer/char.ts` | `CharTokenizer` (encode/decode, vocab, special tokens) |
 | 17 | BPE Tokenizer | `tokenizer/bpe.ts` | `BPETokenizer` (merge rules, encode/decode) |
-| 18 | Token Embeddings | `nn/embedding.ts` | `Embedding` (lookup table, scatter-add backward) |
+| 18a | Autograd Upgrade | `autograd/grad.ts`, `nn/linear.ts` | `TensorValue.matMul` over leading axes (shared operand's gradient summed over the batch), `sub`, `div`, `exp`, `log`, `sqrt`, `pow`, `gather` (scatter-add backward); `Linear` on `[..., inputDim]` |
+| 18 | Token Embeddings | `nn/embedding.ts` | `Embedding` (lookup table built on 18a's `TensorValue.gather`) |
 | 19 | Positional Encoding | `nn/positional.ts` | `sinusoidalPE` (sin/cos per dimension-pair) |
 | 20 | LayerNorm & Dropout | `nn/layernorm.ts`, `nn/dropout.ts` | `LayerNorm` (gamma/beta), `Dropout` (training flag) |
 | 21 | Mask Cookbook | `tokenizer/masks.ts` | `causalMask`, `paddingMask` (−Inf fill, correct shapes) |

@@ -391,6 +391,6 @@ A good tokenizer gives the model a compact way to represent text without requiri
 
 # Next Chapter
 
-## [Chapter 18: Token Embeddings](ch-18-token-embeddings.md)
+## [Chapter 18a: The Autograd Upgrade](ch-18a-autograd-upgrade.md)
 
-We now have token IDs, but an ID is only a label. The number 22 does not mean the token is "twice as important" as token 11, and two nearby IDs are not necessarily similar. Next, we'll turn each token ID into a learned vector — the representation the network actually reads.
+We now have token IDs, but an ID is only a label. The number 22 does not mean the token is "twice as important" as token 11, and two nearby IDs are not necessarily similar. Chapter 18 will turn each token ID into a learned vector — the representation the network actually reads. Two sentences then become a `[batch, seq, dModel]` tensor, and our autograd layer cannot read that shape yet: `matMul` is 2-D and there is no way to pick rows of a table. Chapter 18a fixes both first, then [Chapter 18: Token Embeddings](ch-18-token-embeddings.md) builds the lookup.
