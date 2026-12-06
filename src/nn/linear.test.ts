@@ -17,10 +17,14 @@
  *
  * Dimensions are deliberately uneven (2 → 3) so a transposed weight is a
  * loud shape error rather than a silent one.
+ *
+ * Chapter 18a adds the last describe block: the same layer on a batch of
+ * sentences [batch, seq, inputDim]. Doc:
+ * docs/part-4-tokenizer-and-inputs/ch-18a-autograd-upgrade.md
  */
 import { describe, it, expect } from "bun:test";
 import { Linear } from "./linear.ts";
-import { TensorValue } from "../autograd/grad.ts";
+import { TensorValue, checkTensorGradient } from "../autograd/grad.ts";
 import { crossEntropyFromLogits } from "./losses.ts";
 import { createTensor } from "../tensor/types.ts";
 
@@ -260,5 +264,120 @@ describe("Linear — parameters", () => {
     const layer = new Linear(2, 3);
     layer.forward(new TensorValue(createTensor([1, 2], [1, 2]))).sum().backward();
     for (const p of layer.parameters()) expect(p.grad).not.toBe(null);
+  });
+});
+
+describe("Linear — any number of leading axes (Ch 18a)", () => {
+  /** The 18a doc's two sentences of three tokens, two features each: [2,3,2]. */
+  const docSentences = () =>
+    new TensorValue(createTensor([1, 2, 0, 0, 5, 6, 1, 0, 0, 1, 2, 2], [2, 3, 2]));
+
+  /** Small integers from a repeating pattern — exact, and uneven across axes. */
+  const pattern = (count: number, step: number, period: number, shift: number): number[] =>
+    Array.from({ length: count }, (_, i) => ((i * step) % period) - shift);
+
+  /** A fixed Linear(4, 5) — distinct sizes everywhere: batch 2, seq 3, in 4, out 5. */
+  function unevenLayer(): Linear {
+    const layer = new Linear(4, 5);
+    layer.weight.data = createTensor(pattern(20, 3, 7, 3), [5, 4]);
+    layer.bias!.data = createTensor([0.5, -1, 0, 2, 1], [5]);
+    return layer;
+  }
+
+  /** A fixed uneven upstream gradient [2,3,5], so out.grad is not all ones. */
+  const upstream = () => new TensorValue(createTensor(pattern(30, 1, 4, 1.5), [2, 3, 5]));
+
+  it("maps [batch, seq, inputDim] to [batch, seq, outputDim]: [2,3,4] → [2,3,5]", () => {
+    const x = new TensorValue(createTensor(pattern(24, 3, 7, 3), [2, 3, 4]));
+    // Only the last axis is a feature axis; batch and seq pass straight through.
+    expect(unevenLayer().forward(x).data.shape).toEqual([2, 3, 5]);
+  });
+
+  it("every token row gets the 2-D answer: the hand-set layer on [2,3,2]", () => {
+    const y = handSetLayer().forward(docSentences());
+    expect(y.data.shape).toEqual([2, 3, 3]);
+    // [1,2] → [1,2,3] (Ch 13's logits), [0,0] → the bias [0,0,1.5],
+    // [5,6] → [5,6,7], [1,0] → [1,0,2], [0,1] → [0,1,2], [2,2] → [2,2,3.5].
+    expectRow(
+      Array.from(y.data.data),
+      [1, 2, 3, 0, 0, 1.5, 5, 6, 7, 1, 0, 2, 0, 1, 2, 2, 2, 3.5],
+    );
+  });
+
+  it("a leading axis of size 1 changes nothing: [1,3,2] gives the numbers of [3,2]", () => {
+    const values = [1, 2, 0, 0, 5, 6];
+    const wrapped = handSetLayer().forward(new TensorValue(createTensor(values, [1, 3, 2])));
+    const plain = handSetLayer().forward(new TensorValue(createTensor(values, [3, 2])));
+    // The extra axis is a list of one problem: same rows, same scores.
+    expect(wrapped.data.shape).toEqual([1, 3, 3]);
+    expectRow(Array.from(wrapped.data.data), Array.from(plain.data.data));
+  });
+
+  it("four axes work too: [2,2,3,4] → [2,2,3,5]", () => {
+    // [batch, heads, seq, dHead]-shaped input, the multi-head shape of Ch 23.
+    const x = new TensorValue(createTensor(pattern(48, 5, 7, 3), [2, 2, 3, 4]));
+    expect(unevenLayer().forward(x).data.shape).toEqual([2, 2, 3, 5]);
+  });
+
+  it("bias gradient sums over every leading axis: six token positions give [6, 6, 6]", () => {
+    const layer = handSetLayer();
+    layer.forward(docSentences()).sum().backward();
+    // The bias [3] was broadcast to [2,3,3]; Ch 10's sumToShape folds both
+    // leading axes back down: 2 sentences × 3 tokens = 6 ones per unit.
+    expect(layer.bias!.grad!.shape).toEqual([3]);
+    expectRow(Array.from(layer.bias!.grad!.data), [6, 6, 6]);
+  });
+
+  it("weight gradient keeps W's [outputDim, inputDim] shape and sums every token row: [9, 11]", () => {
+    const layer = handSetLayer();
+    layer.forward(docSentences()).sum().backward();
+    // Row i of W.grad = Σ over all six tokens of (upstream 1) × x:
+    // [1+0+5+1+0+2, 2+0+6+0+1+2] = [9, 11], the same for each of the 3 units.
+    expect(layer.weight.grad!.shape).toEqual([3, 2]);
+    expectRow(Array.from(layer.weight.grad!.data), [9, 11, 9, 11, 9, 11]);
+  });
+
+  it("x.grad keeps x's own [2,3,2] shape: every token receives W's column sums [1.5, 1.5]", () => {
+    const x = docSentences();
+    handSetLayer().forward(x).sum().backward();
+    // dx = dy @ W with dy all ones: [1+0+0.5, 0+1+0.5] for every token.
+    expect(x.grad!.shape).toEqual([2, 3, 2]);
+    expectRow(Array.from(x.grad!.data), new Array<number>(12).fill(1.5));
+  });
+
+  it("numerical gradient check passes for the input on [2,3,4]", () => {
+    const layer = unevenLayer();
+    const weights = upstream();
+    const x = new TensorValue(createTensor(pattern(24, 3, 7, 3), [2, 3, 4]));
+    // How blame reaches the layer below, per token, checked by nudging x.
+    expect(checkTensorGradient((ins) => layer.forward(ins[0]!).mul(weights), [x])).toBe(true);
+  });
+
+  it("numerical gradient check passes for the weight on [2,3,4]", () => {
+    const x = createTensor(pattern(24, 3, 7, 3), [2, 3, 4]);
+    const weights = createTensor(pattern(30, 1, 4, 1.5), [2, 3, 5]);
+    const layer = unevenLayer();
+    const base = Array.from(layer.weight.data.data);
+
+    // The loss as a plain number, for a weight we choose — the referee side.
+    const lossAt = (w: number[]) => {
+      const probe = unevenLayer();
+      probe.weight.data = createTensor(w, [5, 4]);
+      return probe.forward(new TensorValue(x)).mul(new TensorValue(weights)).sum().data.data[0]!;
+    };
+
+    layer.forward(new TensorValue(x)).mul(new TensorValue(weights)).sum().backward();
+
+    // W is shared by all six token rows; its gradient is the sum over them.
+    // Nudging one weight moves every token's score at once — and the slope
+    // measured that way must match the analytical sum.
+    const h = 1e-6;
+    for (let i = 0; i < base.length; i++) {
+      const up = [...base], down = [...base];
+      up[i]! += h;
+      down[i]! -= h;
+      const numeric = (lossAt(up) - lossAt(down)) / (2 * h);
+      expect(Math.abs(numeric - layer.weight.grad!.data[i]!)).toBeLessThan(1e-5);
+    }
   });
 });

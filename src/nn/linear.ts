@@ -190,6 +190,28 @@ export class Linear {
    * When bias is null, skip the add entirely. Adding a zeros tensor instead
    * would be numerically identical but builds a dead graph node per forward
    * — and its gradient accumulates into a tensor no optimizer will ever see.
+   *
+   * ── CH 18a UPGRADE: [batch, seq, inputDim] ────────────────────────────────
+   * From Ch 18 on, x is a batch of sentences: [batch, seq, inputDim]. Up to
+   * Ch 17 that threw inside matMul ("matMul requires 2-D tensors"). The layer
+   * is still the same: every token row goes through the same W and b.
+   *
+   *     x [2, 3, inputDim]  →  y [2, 3, outputDim]      [..., in] → [..., out]
+   *
+   * Two routes (Chapter 18a's doc, "And Linear comes almost for free"):
+   *   (a) upgrade TensorValue.matMul so a shared 2-D right-hand operand works
+   *       with any leading axes; then the one line above needs no change.
+   *   (b) flatten here: reshape x to [-1, inputDim] with the graph method,
+   *       run the 2-D line, reshape the result to [...leading, outputDim].
+   *
+   * Taken: (a). TensorValue.matMul now accepts a shared 2-D right-hand matrix
+   * with any leading axes (it flattens them itself), so the line below is
+   * unchanged and the bias's sumToShape folds every leading axis away.
+   *
+   * ✅ CHECKPOINT (Ch 18a doc's numbers): the hand-set layer above, on
+   *    x [2,3,2] = [[1,2],[0,0],[5,6]], [[1,0],[0,1],[2,2]] gives
+   *    y = [[1,2,3],[0,0,1.5],[5,6,7]], [[1,0,2],[0,1,2],[2,2,3.5]], and
+   *    after y.sum().backward(): b.grad = [6,6,6], every W.grad row [9, 11].
    */
   forward(x: TensorValue): TensorValue {
     const y = x.matMul(this.weight.transpose());
