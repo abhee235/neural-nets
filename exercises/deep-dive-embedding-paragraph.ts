@@ -1,15 +1,16 @@
 /**
- * DEEP DIVE — Training an embedding table on a paragraph
+ * GUIDED LAB — Training an embedding table on a paragraph
  * ═══════════════════════════════════════════════════════
  * Part 4 of 6: Language Model Inputs (extends Chapter 18)
  *
- * WHAT WE'RE BUILDING:  a real skip-gram run — 240 words, 87 distinct, an
- *                       Embedding + Linear head trained to predict context
- *                       words, then read back out to ask whether it learned
- *                       anything nobody told it.
- * WHY IT MATTERS:       Chapter 18 converged on a corpus built so the answer
- *                       would appear. This is the test of whether structure
- *                       shows up when nobody arranged for it to.
+ * WHAT WE'RE BUILDING:  a small full-softmax skip-gram run — 240 words, 87
+ *                       distinct, an Embedding + Linear output head trained
+ *                       to predict context words, then read back out.
+ * WHY IT MATTERS:       This turns Ch 18's lookup and scatter-add backward
+ *                       pass into one complete learning program. The corpus
+ *                       is deliberately small and controlled, so we can
+ *                       inspect the mechanism rather than make a research
+ *                       claim from its results.
  * WHAT THIS UNLOCKS:    → Chapter 19 (Positional Encoding) — the same
  *                       Embedding, about to gain a "where" signal on top of
  *                       the "what" this file measures.
@@ -24,12 +25,14 @@
  * correctly assembled pieces you already built into something nobody handed
  * you the wiring for.
  *
+ * Work in this order:
+ *   1. buildPairs   — first verify its five-word worked example (8 pairs).
+ *   2. train        — wire together the familiar five-line training loop.
+ *   3. makeReader   — inspect rows with cosine, not a single lucky neighbour.
+ *   4. PCA helpers  — OPTIONAL visualization after the core lab works.
+ *
  * What IS new: turning a paragraph into (centre, context) training pairs —
- * Chapter 18 never needed a window — reading a trained table back out
- * (cosine similarity, a nearest-neighbour search, a group-vs-group
- * measurement), and flattening sixteen numbers to two by iterating a
- * covariance multiply. None of that has been built anywhere else in the
- * course.
+ * Chapter 18 never needed a window — then reading a trained table back out.
  *
  * ──────────────────────────────────────────────────────────────────────────
  * THE RUNNING EXAMPLE — used in every trace below
@@ -117,6 +120,8 @@ const D_MODEL = 16;        // numbers per word
 const STEPS = 600;
 const LEARNING_RATE = 0.05;
 const CUTOFF = 12;         // run B drops any word occurring this often or more
+const SHOW_FREQUENCY_EXTENSION = false; // optional: compare against a run without "the"
+const SHOW_PCA = false;    // optional Stage 4; also regenerates the docs JSON
 const ANIMALS = ["dog", "cat", "bird"];
 const VEHICLES = ["car", "bus", "train"];
 
@@ -210,9 +215,13 @@ function report(label: string, pairs: number, losses: number[], uniformLoss: num
  * too frequent. Checking only the centre still lets "the" flood every other
  * word's context list.
  *
- * Verify: on the real paragraph, window=2 and keepBelow=Infinity gives 954
- * pairs; keepBelow=12 (dropping "the") gives 480.
+ * REQUIRED CHECKPOINTS:
+ *   tokenize("a b c b a"), window=1, keepBelow=Infinity → 8 pairs exactly.
+ *   Real paragraph, window=2, keepBelow=Infinity          → 954 pairs.
+ *   Real paragraph, window=2, keepBelow=12                → 480 pairs.
  */
+// ─── STAGE 1 — pairs: prove the data is right before training ───────────────
+
 function buildPairs(corpus: Corpus, window: number, keepBelow: number):
   { centres: number[]; contexts: number[] } {
   throw new Error("Not implemented — read the deep dive doc first");
@@ -262,6 +271,8 @@ function buildPairs(corpus: Corpus, window: number, keepBelow: number):
  * steps. If the loss never leaves `ln(V)`, a parameter is not reaching the
  * optimizer.
  */
+// ─── STAGE 2 — training: make the two parameter sets learn ──────────────────
+
 function train(centres: number[], contexts: number[], vocabSize: number,
                 dModel: number, steps: number, learningRate: number):
   { embedding: Embedding; losses: number[] } {
@@ -304,9 +315,13 @@ function train(centres: number[], contexts: number[], vocabSize: number,
  * runs of this exact exercise, that ratio ranged from −24 to +12, while the
  * subtraction moved only from about 0.2 to 0.4. Subtract; do not divide.
  *
- * Verify: see "WHAT A CORRECT IMPLEMENTATION PRODUCES" at the top of this
- * file for the ranges within/across/gap should land in.
+ * REQUIRED CHECKPOINT: before trusting the paragraph, verify by hand that
+ * cos([1, 0], [1, 1]) ≈ 0.7071 and that nearest() never returns its own word.
+ * Then use the ranges at the top of this file as noisy reference evidence,
+ * not exact answers to match.
  */
+// ─── STAGE 3 — reading: measure the table, not one lucky neighbour ─────────
+
 function makeReader(embedding: Embedding, corpus: Corpus): Reader {
   throw new Error("Not implemented — read the deep dive doc first");
 }
@@ -318,8 +333,11 @@ function makeReader(embedding: Embedding, corpus: Corpus): Reader {
  * `dModel`.
  *
  * ── THE IDEA ─────────────────────────────────────────────────────────────
- * Multiplying a random direction by the data's covariance and renormalising,
- * over and over, converges on the direction the data spreads out along the
+ * This is optional because it is a visualization tool, not evidence that the
+ * embeddings learned. PCA is defined on centred rows: calculate the mean row,
+ * subtract it from every row, then multiply a random direction by the centred
+ * data's covariance and renormalise. Repeating this converges on the direction
+ * the data spreads out along the
  * most. That direction is the first principal axis.
  *
  * ── A WORKED EXAMPLE, SMALL ENOUGH TO SEE ──────────────────────────────────
@@ -367,6 +385,8 @@ function makeReader(embedding: Embedding, corpus: Corpus): Reader {
  * Verify: on the four points above, `(4, 1)` projects to `(4.100, 0.436)`
  * once the axes have converged — see `project` below.
  */
+// ─── OPTIONAL STAGE 4 — PCA visualization ──────────────────────────────────
+
 function principalAxes(rows: number[][], iterations: number): [number[], number[]] {
   throw new Error("Not implemented — read the deep dive doc first");
 }
@@ -411,11 +431,13 @@ try {
   console.log("  but it is faint, and the top neighbour is often just a word that");
   console.log("  happened to sit beside it once.");
 
+  // Optional extension: frequent words and PCA belong AFTER the core result.
+  if (SHOW_FREQUENCY_EXTENSION) {
   // ── Run B: ignore the words that flood the corpus ───────────────────────
   const dropped = byFrequency.filter(([, n]) => n >= CUTOFF).map(([w]) => w);
   console.log(`\n  words occurring ${CUTOFF} times or more: ${dropped.join(", ")}`);
-  console.log("  Every window contains them, so they carry no information about WHICH");
-  console.log("  word is at the centre — but they dominate the gradient anyway.");
+  console.log("  They appear in many windows, so they do little to distinguish WHICH");
+  console.log("  word is at the centre — but they still dominate the gradient.");
 
   const b = buildPairs(corpus, WINDOW, CUTOFF);
   const runB = train(b.centres, b.contexts, V, D_MODEL, STEPS, LEARNING_RATE);
@@ -429,16 +451,19 @@ try {
     `across ${readerB.across.toFixed(3)}   gap ${readerB.gap.toFixed(3)}`);
   console.log("  The GAP barely moves. What changes is where the scale sits: with \"the\" in");
   console.log("  every window, every pair of words shares a context and picks up a baseline");
-  console.log("  similarity from it. Drop it and unrelated words become genuinely unrelated.");
+  console.log("  similarity from it. Drop it and unrelated words are closer to unaligned.");
 
   // ── The finished table, flattened to two dimensions ─────────────────────
-  const rowsB = corpus.vocab.map((_, i) => readerB.row(i));
-  const [axis1, axis2] = principalAxes(rowsB, 300);
-  console.log("\n─── run B flattened to two dimensions ───");
-  for (const word of [...ANIMALS, ...VEHICLES]) {
-    const [x, y] = project(readerB.rowOf(word), axis1, axis2);
-    console.log(`  ${word.padEnd(7)} (${x.toFixed(3).padStart(7)}, ${y.toFixed(3).padStart(7)})`);
-  }
+  // PCA is a visualization, not a prerequisite for seeing the embedding learn.
+  // It is opt-in because it also regenerates a tracked documentation asset.
+  if (SHOW_PCA) {
+    const rowsB = corpus.vocab.map((_, i) => readerB.row(i));
+    const [axis1, axis2] = principalAxes(rowsB, 300);
+    console.log("\n─── run B flattened to two dimensions ───");
+    for (const word of [...ANIMALS, ...VEHICLES]) {
+      const [x, y] = project(readerB.rowOf(word), axis1, axis2);
+      console.log(`  ${word.padEnd(7)} (${x.toFixed(3).padStart(7)}, ${y.toFixed(3).padStart(7)})`);
+    }
 
   // Written for the figure generator, so the doc's pictures come from this run.
   await Bun.write("docs/assets/deep-dives/ch-18-paragraph-run.json", JSON.stringify({
@@ -454,11 +479,13 @@ try {
                                            count: corpus.counts.get(w) ?? 0 })),
   }));
   console.log("\n  wrote docs/assets/deep-dives/ch-18-paragraph-run.json");
+  }
+  }
 } catch (error) {
   if (error instanceof Error && error.message.includes("Not implemented")) {
     console.log("  pending —", error.message);
-    console.log("  fill in the stubs above, in this order: buildPairs, train,");
-    console.log("  makeReader, principalAxes, project.");
+    console.log("  core lab order: buildPairs, train, makeReader.");
+    console.log("  Extensions: set SHOW_FREQUENCY_EXTENSION=true; then SHOW_PCA=true after principalAxes and project.");
   } else throw error;
 }
 

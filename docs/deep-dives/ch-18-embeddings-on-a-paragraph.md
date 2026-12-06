@@ -1,12 +1,36 @@
-# Deep Dive — What an embedding table learns from one paragraph
+# Guided Lab — Training an embedding table on a paragraph
 
 > Extends [Chapter 18: Token Embeddings](../part-4-tokenizer-and-inputs/ch-18-token-embeddings.md)
 >
 > Run it: `bun run exercises/deep-dive-embedding-paragraph.ts`
 
-Chapter 18 trained a table on six words, chosen so that two of them — `cat` and `dog` — were always followed by the same two words. After four hundred steps, their rows in the table were nearly identical. That was worth seeing, but it was a demonstration: the corpus was built specifically to make it happen.
+Chapter 18 trained a table on six words, chosen so that two of them — `cat` and `dog` — were always followed by the same two words. After four hundred steps, their rows in the table were nearly identical. That was useful, but it hid the program that made the rows move.
 
-This deep dive asks the harder question. Take an ordinary paragraph — nobody wrote it to prove anything — and train the same kind of table on it. Does any structure show up, or was Chapter 18's result only possible because the corpus was rigged?
+This is a guided lab for building that program yourself. The paragraph is a **small controlled corpus**, written with animal and vehicle scenes so the experiment has a signal worth measuring. The model never receives those category labels: its only supervision is which words occurred near each other.
+
+The point is not to make a research claim from 240 words. The point is to trace one real learning path:
+
+```text
+(centre word, nearby word)
+        ↓
+embedding lookup → vocabulary scores → cross-entropy loss
+        ↓
+backward → scatter-add into the centre word's embedding row
+        ↓
+Adam changes the table
+```
+
+By the end, you should be able to explain why repeated centre words add their gradient contributions, why the loss starts *near* `ln(vocabSize)`, and why words with similar contexts can end up with similar rows.
+
+## The route through this lab
+
+Do the stages in order. Do not start with the 87-word results or the PCA picture — those are applications of the mechanism, not the mechanism itself.
+
+1. **Build pairs on five words.** Verify by hand that `a b c b a` with a window of 1 produces eight directed pairs.
+2. **Build pairs for the paragraph.** Only then check the useful invariants: 954 pairs with every word and 480 after removing words occurring 12+ times.
+3. **Train.** Assemble the same five-line loop from Chapter 15, and confirm that both the embedding and output head are passed to Adam.
+4. **Read the table.** Use cosine similarity to compare a few rows and measure `within − across`; the top neighbour alone is not evidence.
+5. **Optional extensions.** PCA, multiple random reruns, clustering, and changing the frequency cutoff come after the core lab works.
 
 Here is the paragraph. Read it once, the way you would read any paragraph:
 
@@ -43,7 +67,7 @@ Notice what it does *not* do. It never says a dog is an animal, or that a car is
 |---|---|
 | **skip-gram** | the training task: for every word in the text, try to predict the words sitting near it |
 | **window** | how many words on either side count as "near" — a window of 2 means two words before and two after |
-| **cosine similarity** | one number describing how alike two rows of the table are, ignoring their size — 1 means pointing the same way, 0 means unrelated, −1 means pointing opposite ways |
+| **cosine similarity** | one number describing how aligned two rows of the table are, ignoring their size — 1 means same direction, 0 means no directional alignment, −1 means opposite directions |
 | **PCA** | short for principal component analysis: a way to flatten many numbers per word down to two, so the table can be drawn on a page |
 
 Only the first two are needed to understand the training itself. The other two show up later, once the table is trained and we want to look at what it learned.
@@ -100,7 +124,7 @@ So the two layers are not doing the same job twice. The embedding answers *what 
 
 ---
 
-## Run A: train on everything
+## Stage 4 reference result: train on everything
 
 ```text
   954 pairs, 600 steps
@@ -108,7 +132,7 @@ So the two layers are not doing the same job twice. The embedding answers *what 
   loss  4.466  →  2.377          a uniform guess scores ln(87) = 4.466
 ```
 
-It learns. Starting exactly at the uniform-guess line and falling to 2.377 means the model has genuinely picked up which words follow which. So what is in the table?
+It learns. Starting near the uniform-guess line and falling to 2.377 means the model has genuinely picked up which words follow which. (The random initial weights make the first loss close to `ln(87)`, not guaranteed to equal it exactly.) So what is in the table?
 
 ```text
   dog    ->  field 0.56   bird 0.56   at 0.51
@@ -160,13 +184,13 @@ Before fixing anything, look at which words the paragraph actually uses most.
 
 You can count exactly how much of the training that is. Remove every pair with `the` on either side and the 954 pairs drop to 480 — so **474 pairs, half of everything the model trains on, involve `the`.**
 
-That would be fine if those pairs taught the model something. They don't. Ask "which word sits near `cat`?" and `the` is a correct answer — but it is also a correct answer for `dog`, `car`, `river` and nearly everything else. A neighbour that shows up beside every word tells you nothing about *which* word it is beside.
+That would be fine if those pairs taught the model something discriminative. They teach relatively little. Ask "which word sits near `cat`?" and `the` is a correct answer — but it is also a correct answer for `dog`, `car`, `river` and nearly everything else. A neighbour that shows up beside nearly every word does little to distinguish *which* word is at the centre.
 
 It does real damage, too, not just wasted effort. Because almost every word shares `the` as a neighbour, training nudges almost every row a little toward the same place, so every pair of words picks up a small similarity for free, whether they are related or not. word2vec handles this by **subsampling** — training on very common words less often. Here one word causes nearly all the trouble, so you can use a much blunter fix: stop training on it altogether.
 
 ---
 
-## Run B: refuse to train on `the`
+## Optional extension: refuse to train on `the`
 
 Remove every pair with `the` on either side, and train a fresh table on the **480 pairs** that remain.
 
@@ -194,9 +218,9 @@ So dropping `the` doesn't widen the separation. It moves the whole scale down, s
 
 ---
 
-## The table, flattened
+## Optional extension: the table, flattened
 
-Each word's row has sixteen numbers, and there is no way to draw sixteen dimensions on a page. So flatten it: find the two directions, out of those sixteen, along which the words spread out the most, and draw only those two.
+Each word's row has sixteen numbers, and there is no way to draw sixteen dimensions on a page. So flatten it: first subtract the mean row, then find the two directions along which the centred rows spread out the most, and draw only those two.
 
 That flattening is what **PCA** does, and the way this exercise computes it — **power iteration** — is worth seeing once, because it needs no library. Multiply a random direction by how spread-out the data is along it, over and over, and it converges on the single direction with the most spread. Subtract that direction back out and repeat, and the result is a second direction, perpendicular to the first, carrying whatever spread is left. Two directions, about twenty lines of code, no linear-algebra library anywhere in this course.
 
@@ -210,7 +234,7 @@ The two families land in different places. Bear in mind what a flattening costs:
 
 ---
 
-## How much of this survives a rerun?
+## Optional extension: how much survives a rerun?
 
 Every number so far came from a single training run, and training starts from random numbers: `randn` fills the table with fresh random values every time you run the exercise. Nothing here is **seeded** — nothing fixes those random numbers so they come out the same on each run. So it is fair to ask whether the result was just luck.
 
@@ -250,7 +274,7 @@ There is a lesson here about how to measure it, too. A natural first idea is to 
 
 Everything in this run is code from earlier chapters, composed without special-casing: `Embedding` from Chapter 18, `Linear` from Chapter 13, `crossEntropyFromLogits` from Chapter 12, `Adam` from Chapter 14, and the training loop from Chapter 15. The gradient path runs from a scalar loss, back through a matrix multiply, into a scatter-add over table rows, and the numbers that come out the far end are not noise.
 
-The scatter-add in particular gets a real workout here that the chapter's tests do not give it. In 954 pairs over an 87-word vocabulary, `the` is looked up 63 times *per batch* — so its row accumulates 63 gradient contributions in a single backward pass. If the backward assigned instead of adding, `the` would train on one occurrence out of 63 and every result on this page would be different.
+The scatter-add in particular gets a real workout here that the chapter's tests do not give it. `the` appears 63 times in the raw paragraph, but each occurrence becomes several directed skip-gram pairs: it is the centre of **249** of the 954 input pairs. Its embedding row therefore accumulates 249 contributions in one backward pass. If the backward assigned instead of adding, that row would train on only its final occurrence and every result on this page would be different.
 
 ---
 
